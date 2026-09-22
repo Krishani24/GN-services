@@ -150,4 +150,9 @@ export const adminAPI = {
   updateOfficerStatus: (id, isActive) => api.patch(`/admin/officers/${id}/status`, { isActive }),
 };
 
+// ── Chatbot ───────────────────────────────────────────────────────────────────
+export const chatbotAPI = {
+  sendMessage: (message, history) => api.post('/chatbot/message', { message, history }),
+};
+
 export default api;

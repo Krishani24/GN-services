@@ -22,6 +22,7 @@ const queueRoutes = require("./routes/queue.routes");
 const broadcastRoutes = require("./routes/broadcast.routes");
 const qrRoutes = require("./routes/qr.routes");
 const adminRoutes = require("./routes/admin.routes");
+const chatbotRoutes = require("./routes/chatbot.routes");
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -80,6 +81,7 @@ app.use("/api/queue", queueRoutes);
 app.use("/api/broadcast", broadcastRoutes);
 app.use("/api/qr", qrRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/chatbot", chatbotRoutes);
 
 // Health check
 app.get("/api/health", (req, res) => res.json({ status: "OK" }));

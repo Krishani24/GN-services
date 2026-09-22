@@ -44,7 +44,8 @@ export default function ApplyServicePage() {
   const documentType = SERVICE_TO_DOCTYPE[type] || 'other';
 
   const [step,       setStep]    = useState(0);
-  const [checklist,  setCheck]   = useState([]);
+  const [checklist,  setCheck]   = useState([]); // [{ label, required }]
+  const [documentId, setDocumentId] = useState(null);
   const [files,      setFiles]   = useState({});
   const [purpose,    setPurpose] = useState('');
   const [dayOptions] = useState(() => upcomingWorkingDays(7));
@@ -63,7 +64,11 @@ export default function ApplyServicePage() {
 
   useEffect(() => {
     documentAPI.getChecklist(documentType).then(r => setCheck(r.data?.data || [])).catch(()=>{
-      setCheck(['NIC Copy','Utility Bill (recent 3 months)','Passport Photo (2 copies)']);
+      setCheck([
+        { label:'NIC Copy', required:true },
+        { label:'Utility Bill (recent 3 months)', required:true },
+        { label:'Passport Photo (2 copies)', required:true },
+      ]);
     });
     citizenAPI.getProfile().then(r => {
       const assignedGnId = r.data?.data?.gnId?._id || r.data?.data?.gnId;
@@ -97,13 +102,38 @@ export default function ApplyServicePage() {
       .finally(() => setSlotsLoading(false));
   }, [gnId, appointmentDate]);
 
+  // Required documents that haven't been successfully uploaded yet.
+  const missingRequiredDocs = checklist.filter(d => d.required && aiStatus[d.label] !== 'ok');
+
+  // Lazily creates the draft Document record the first time the citizen
+  // reaches the upload step, so uploads have a real documentId to attach to.
+  const ensureDraftDocument = async () => {
+    if (documentId) return documentId;
+    if (!gnId) {
+      setError('Please wait a moment while we load your profile, then try again.');
+      return null;
+    }
+    try {
+      const res = await documentAPI.createDocument({ documentType, gnId });
+      const id = res.data?.data?._id;
+      setDocumentId(id);
+      return id;
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not start your application. Please try again.');
+      return null;
+    }
+  };
+
   const handleFile = async (key, file) => {
+    const docId = await ensureDraftDocument();
+    if (!docId) return;
     setFiles(f => ({ ...f, [key]: file }));
     setAiStatus(a => ({ ...a, [key]: 'validating' }));
     try {
       const fd = new FormData();
-      fd.append('file', file);
-      fd.append('documentType', key);
+      fd.append('documentFile', file);
+      fd.append('documentId', docId);
+      fd.append('fieldName', key);
       await documentAPI.uploadAndValidate(fd);
       setAiStatus(a => ({ ...a, [key]: 'ok' }));
     } catch {
@@ -121,16 +151,22 @@ export default function ApplyServicePage() {
       setStep(2);
       return;
     }
+    if (missingRequiredDocs.length || !documentId) {
+      setError(`Please upload the required document(s): ${missingRequiredDocs.map(d => d.label).join(', ') || 'all required documents'}.`);
+      setStep(1);
+      return;
+    }
     setSubmit(true); setError('');
     try {
-      const booking = await appointmentAPI.book({
+      await appointmentAPI.book({
         gnId,
         documentType,
         appointmentDate: appointmentDate.toISOString(),
         timeSlot: slot,
       });
-      const appointmentId = booking.data?.data?.appointment?._id;
-      await documentAPI.createDocument({ documentType, gnId, appointmentId, purpose });
+      // Server re-validates that all required documents were actually
+      // uploaded before flipping the application out of "draft".
+      await documentAPI.submitDocument(documentId);
       navigate('/citizen/dashboard');
     } catch (err) {
       setError(err.response?.data?.message || 'Submission failed. Please try again.');
@@ -166,10 +202,12 @@ export default function ApplyServicePage() {
                 <div style={{ fontSize:12, fontWeight:700, letterSpacing:'0.12em', color:'#fe7033', marginBottom:14 }}>REQUIRED DOCUMENTS</div>
                 {checklist.map((doc, i) => (
                   <div key={i} style={s.checkItem}>
-                    <span style={{ color: files[doc] ? '#22c55e' : '#c5c6cf' }}>
-                      {files[doc] ? '✓' : '○'}
+                    <span style={{ color: aiStatus[doc.label] === 'ok' ? '#22c55e' : '#c5c6cf' }}>
+                      {aiStatus[doc.label] === 'ok' ? '✓' : '○'}
                     </span>
-                    <span style={{ fontSize:13, color:'#44474e', fontWeight:500 }}>{doc}</span>
+                    <span style={{ fontSize:13, color:'#44474e', fontWeight:500 }}>
+                      {doc.label}{doc.required && <span style={{ color:'#fe7033' }}> *</span>}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -222,23 +260,30 @@ export default function ApplyServicePage() {
                     <p style={s.stepDesc}>Our AI system will validate your documents automatically. Upload clear, colour scans or photos.</p>
                     <div style={{ display:'flex', flexDirection:'column', gap:16, marginTop:24 }}>
                       {checklist.map(doc => (
-                        <div key={doc} style={s.uploadZone}>
+                        <div key={doc.label} style={s.uploadZone}>
                           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 }}>
-                            <span style={{ fontWeight:600, fontSize:14, color:'#111c2c' }}>{doc}</span>
-                            {aiStatus[doc] === 'validating' && <span style={{ fontSize:12, color:'#3b82f6', fontWeight:600 }}>🔍 AI Validating…</span>}
-                            {aiStatus[doc] === 'ok'    && <span style={{ fontSize:12, color:'#22c55e', fontWeight:600 }}>✓ Validated</span>}
-                            {aiStatus[doc] === 'error' && <span style={{ fontSize:12, color:'#ba1a1a', fontWeight:600 }}>✗ Invalid — re-upload</span>}
+                            <span style={{ fontWeight:600, fontSize:14, color:'#111c2c' }}>
+                              {doc.label}{doc.required && <span style={{ color:'#fe7033' }}> *</span>}
+                            </span>
+                            {aiStatus[doc.label] === 'validating' && <span style={{ fontSize:12, color:'#3b82f6', fontWeight:600 }}>🔍 AI Validating…</span>}
+                            {aiStatus[doc.label] === 'ok'    && <span style={{ fontSize:12, color:'#22c55e', fontWeight:600 }}>✓ Validated</span>}
+                            {aiStatus[doc.label] === 'error' && <span style={{ fontSize:12, color:'#ba1a1a', fontWeight:600 }}>✗ Upload failed — retry</span>}
                           </div>
-                          <label style={{ display:'block', border:`2px dashed ${aiStatus[doc]==='ok'?'#22c55e':aiStatus[doc]==='error'?'#ba1a1a':'#dee8ff'}`, borderRadius:8, padding:'20px', textAlign:'center', cursor:'pointer', transition:'all 0.15s' }}>
-                            <input type="file" style={{ display:'none' }} accept=".jpg,.jpeg,.png,.pdf" onChange={e=>{ if(e.target.files[0]) handleFile(doc, e.target.files[0]); }} />
-                            {files[doc]
-                              ? <span style={{ color:'#22c55e', fontWeight:600, fontSize:13 }}>📎 {files[doc].name}</span>
+                          <label style={{ display:'block', border:`2px dashed ${aiStatus[doc.label]==='ok'?'#22c55e':aiStatus[doc.label]==='error'?'#ba1a1a':'#dee8ff'}`, borderRadius:8, padding:'20px', textAlign:'center', cursor:'pointer', transition:'all 0.15s' }}>
+                            <input type="file" style={{ display:'none' }} accept=".jpg,.jpeg,.png,.pdf" onChange={e=>{ if(e.target.files[0]) handleFile(doc.label, e.target.files[0]); }} />
+                            {files[doc.label]
+                              ? <span style={{ color:'#22c55e', fontWeight:600, fontSize:13 }}>📎 {files[doc.label].name}</span>
                               : <span style={{ color:'#75777f', fontSize:13 }}>Click to upload or drag & drop<br/><span style={{fontSize:11}}>JPG, PNG, PDF — max 5MB</span></span>
                             }
                           </label>
                         </div>
                       ))}
                     </div>
+                    {missingRequiredDocs.length > 0 && (
+                      <div className="alert alert-warning" style={{ marginTop:16, fontSize:13 }}>
+                        Required: {missingRequiredDocs.map(d => d.label).join(', ')}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -309,7 +354,7 @@ export default function ApplyServicePage() {
                       {[
                         ['Service',     service.label],
                         ['Purpose',     purpose || '—'],
-                        ['Documents',   `${Object.keys(files).length} uploaded`],
+                        ['Documents',   `${checklist.filter(d => aiStatus[d.label] === 'ok').length}/${checklist.length} uploaded`],
                         ['Appointment', slot ? `${appointmentDate.toLocaleDateString('en-LK',{weekday:'short',month:'short',day:'numeric'})} · ${slot}` : 'Not selected'],
                         ['Fee',         service.fee],
                       ].map(([k,v])=>(
@@ -337,9 +382,17 @@ export default function ApplyServicePage() {
                   {step < 3
                     ? <button
                         className="btn btn-primary"
-                        disabled={step === 2 && !slot}
-                        onClick={()=>{
+                        disabled={(step === 1 && missingRequiredDocs.length > 0) || (step === 2 && !slot)}
+                        onClick={async ()=>{
+                          if (step === 1 && missingRequiredDocs.length > 0) {
+                            setError(`Please upload the required document(s): ${missingRequiredDocs.map(d => d.label).join(', ')}.`);
+                            return;
+                          }
                           if (step === 2 && !slot) { setError('Please select a time slot to continue.'); return; }
+                          if (step === 0) {
+                            const docId = await ensureDraftDocument();
+                            if (!docId) return;
+                          }
                           setError(''); setStep(s=>s+1);
                         }}
                       >Continue →</button>

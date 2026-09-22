@@ -2,6 +2,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import ChatWidget from './components/ChatWidget';
 import './index.css';
 
 // Auth pages
@@ -34,6 +35,12 @@ function Protected({ children, allowedRole }) {
   if (!role)   return <Navigate to="/login" replace />;
   if (allowedRole && role !== allowedRole) return <Navigate to={`/${role}/dashboard`} replace />;
   return children;
+}
+
+// Only citizens get the assistant widget — officers/admins have their own tools.
+function CitizenChatGate() {
+  const { role } = useAuth();
+  return role === 'citizen' ? <ChatWidget /> : null;
 }
 
 function FullPageLoader() {
@@ -120,6 +127,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/login" replace />} />
 
         </Routes>
+        <CitizenChatGate />
       </BrowserRouter>
     </AuthProvider>
   );

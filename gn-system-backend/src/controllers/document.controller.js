@@ -6,10 +6,12 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const PDFDocument = require("pdfkit");
-const { validateDocumentWithAI } = require("../services/aiValidation.service");
+const QRCode = require("qrcode");
+const { validateDocumentWithAI, checkAuthenticity } = require("../services/aiValidation.service");
 const { getDocumentChecklist } = require("../utils/documentChecklist");
 const { sendNotificationEmail } = require("../utils/email");
 const { logAudit } = require("../utils/auditLog");
+const { signCertificateData, verifySignature, getPublicKeyPem } = require("../utils/certSigning");
 
 // Resolve a document + confirm the requesting user (citizen, gn, or admin)
 // is actually allowed to access its files. Returns { document, citizen, gn }.
@@ -70,7 +72,7 @@ exports.getChecklist = async (req, res) => {
         .json({ success: false, message: "Unknown document type" });
     }
 
-    res.json({ success: true, data: checklist.items.map((i) => i.label), title: checklist.title });
+    res.json({ success: true, data: checklist.items, title: checklist.title });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -90,8 +92,33 @@ exports.uploadAndValidate = [
       const { documentId, fieldName } = req.body;
       const filePath = req.file.path;
 
+      // Confirm this citizen owns the draft they're attaching a file to —
+      // without this check any authenticated citizen could upload into
+      // another citizen's application by supplying its documentId.
+      const { document, error } = await authorizeDocumentAccess(req, documentId);
+      if (error) {
+        fs.unlink(filePath, () => {});
+        return res.status(error.status).json({ success: false, message: error.message });
+      }
+      if (!document) {
+        fs.unlink(filePath, () => {});
+        return res.status(404).json({ success: false, message: "Document not found" });
+      }
+      if (document.status !== "draft") {
+        fs.unlink(filePath, () => {});
+        return res.status(400).json({ success: false, message: "Only draft applications accept uploads" });
+      }
+
       // AI Validation
       const validationResult = await validateDocumentWithAI(
+        filePath,
+        req.file.mimetype,
+        fieldName
+      );
+
+      // Advisory-only tampering triage — never blocks the upload, and
+      // never used to gate submission/approval (see submitDocument/reviewDocument).
+      const authenticityResult = await checkAuthenticity(
         filePath,
         req.file.mimetype,
         fieldName
@@ -108,14 +135,12 @@ exports.uploadAndValidate = [
           issues: validationResult.issues,
           checkedAt: new Date(),
         },
+        authenticityFlag: authenticityResult.flag,
+        authenticityReasons: authenticityResult.reasons,
       };
 
       // Update document record: attach the file and mark the matching
       // checklist item as submitted so citizens can track completion.
-      const document = await Document.findById(documentId);
-      if (!document) {
-        return res.status(404).json({ success: false, message: "Document not found" });
-      }
       document.uploadedFiles.push(fileEntry);
       const checklistItem = document.checklist.find((c) => c.item === fieldName);
       if (checklistItem) checklistItem.submitted = true;
@@ -305,6 +330,32 @@ exports.reviewDocument = async (req, res) => {
   }
 };
 
+// Public: fetch the system's certificate-signing public key (PEM). No auth —
+// this is what makes offline verification possible for anyone holding a
+// certificate, not just logged-in users.
+exports.getPublicKey = (req, res) => {
+  res.setHeader("Content-Type", "text/plain");
+  res.send(getPublicKeyPem());
+};
+
+// Public: verify a certificate's signature (e.g. from a scanned QR code's
+// JSON payload: { certificateNumber, payload, signature }). This is a
+// convenience/online check; the same verification can be done fully offline
+// with scripts/verifyCertificate.js and the public key alone.
+exports.verifyCertificate = (req, res) => {
+  try {
+    const { payload, signature } = req.body;
+    if (!payload || !signature) {
+      return res.status(400).json({ success: false, message: "payload and signature are required" });
+    }
+
+    const isValid = verifySignature(payload, signature, getPublicKeyPem());
+    res.json({ success: true, data: { valid: isValid } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 // Download a single uploaded supporting file (citizen who owns it, the
 // reviewing GN officer, or an admin only).
 exports.downloadFile = async (req, res) => {
@@ -350,25 +401,53 @@ exports.downloadCertificate = async (req, res) => {
     const citizen = await Citizen.findById(document.citizenId);
     const gn = await GN.findById(document.gnId);
 
-    // Generate certificate metadata (certificate number + signature hash) once.
+    // Generate certificate metadata (certificate number + digital signature) once.
     if (!document.certificate?.certificateNumber) {
       const certificateNumber = `GN-${(gn?.gnCode || "CERT").replace(/[^A-Z0-9]/gi, "")}-${document._id
         .toString()
         .slice(-6)
         .toUpperCase()}`;
-      const signaturePayload = `${document._id}|${document.documentType}|${citizen?.nic}|${document.approvedAt}`;
-      const signatureHash = crypto.createHash("sha256").update(signaturePayload).digest("hex");
+
+      // Kept for backward compatibility with any already-issued certificates
+      // that only carry the plain hash.
+      const legacyPayload = `${document._id}|${document.documentType}|${citizen?.nic}|${document.approvedAt}`;
+      const signatureHash = crypto.createHash("sha256").update(legacyPayload).digest("hex");
+
+      const { payload: signedPayload, signature } = signCertificateData({
+        certificateNumber,
+        documentId: document._id.toString(),
+        documentType: document.documentType,
+        nic: citizen?.nic,
+        citizenName: citizen?.fullName,
+        gnCode: gn?.gnCode,
+        approvedAt: document.approvedAt,
+      });
 
       document.certificate = {
         certificateNumber,
         issuedAt: new Date(),
         signatureHash,
+        signedPayload,
+        signature,
       };
       await document.save();
     }
 
     const checklistTemplate = getDocumentChecklist(document.documentType);
     const title = checklistTemplate?.title || document.documentType.replace(/_/g, " ");
+
+    // QR payload carries everything a verifier needs to check the signature
+    // offline (payload + signature); the public key is fetched once from
+    // GET /api/documents/public-key or bundled with a verifier tool.
+    const verificationQrPayload = JSON.stringify({
+      certificateNumber: document.certificate.certificateNumber,
+      payload: document.certificate.signedPayload,
+      signature: document.certificate.signature,
+    });
+    const verificationQrDataUrl = await QRCode.toDataURL(verificationQrPayload, {
+      errorCorrectionLevel: "M",
+      width: 200,
+    });
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
@@ -403,12 +482,16 @@ exports.downloadCertificate = async (req, res) => {
     );
     doc.moveDown(1.5);
 
-    doc.fontSize(9).font("Helvetica-Bold").text("Digital Signature (SHA-256): ");
-    doc.font("Courier").fontSize(8).text(document.certificate.signatureHash, { width: 470 });
+    doc.fontSize(9).font("Helvetica-Bold").text("Digital Signature (RSA-2048/SHA-256): ");
+    doc.font("Courier").fontSize(7).text(document.certificate.signature, { width: 470 });
     doc.moveDown(0.5);
     doc.fontSize(8).font("Helvetica").fillColor("#666666").text(
-      "Verify this certificate's authenticity by confirming this signature hash matches the record held in the GN system's database."
+      "This certificate is cryptographically signed. Scan the QR code below, or use the GN system's public key and verification tool, to confirm authenticity offline — without contacting the server."
     );
+    doc.moveDown(0.5);
+
+    const qrImageBuffer = Buffer.from(verificationQrDataUrl.split(",")[1], "base64");
+    doc.image(qrImageBuffer, { fit: [110, 110], align: "left" });
 
     doc.end();
   } catch (err) {

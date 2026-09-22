@@ -76,5 +76,8 @@ Thumbs.db
 # Uploads (if any)
 uploads/
 
+# Certificate signing keypair (generated at runtime, never committed)
+keys/
+
 # React specific
 .eslintcache

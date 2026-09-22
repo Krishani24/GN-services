@@ -30,6 +30,13 @@ const documentSchema = new mongoose.Schema(
           issues: [String],
           checkedAt: { type: Date },
         },
+        // Advisory-only tampering triage (never used to block/reject a submission)
+        authenticityFlag: {
+          type: String,
+          enum: ["clear", "suspicious", "unchecked"],
+          default: "unchecked",
+        },
+        authenticityReasons: [String],
       },
     ],
     // Dynamic checklist result
@@ -51,7 +58,12 @@ const documentSchema = new mongoose.Schema(
     certificate: {
       certificateNumber: { type: String },
       issuedAt: { type: Date },
-      signatureHash: { type: String }, // SHA-256 hash used as a tamper-evident digital signature
+      signatureHash: { type: String }, // SHA-256 hash, kept for backward compatibility
+      // PKI digital signature (node-forge, RSA-2048/SHA-256): the canonical
+      // signedPayload plus this signature can be verified offline by anyone
+      // holding the system's public key — no database lookup required.
+      signedPayload: { type: String },
+      signature: { type: String },
     },
   },
   { timestamps: true }

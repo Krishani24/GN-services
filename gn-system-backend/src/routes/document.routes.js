@@ -10,8 +10,15 @@ const {
   reviewDocument,
   downloadFile,
   downloadCertificate,
+  getPublicKey,
+  verifyCertificate,
 } = require("../controllers/document.controller");
 const { protect, authorize } = require("../middlewares/auth.middleware");
+
+// Public — no auth. Lets anyone (not just logged-in users) verify a
+// certificate's digital signature, which is the point of the feature.
+router.get("/public-key", getPublicKey);
+router.post("/verify-certificate", verifyCertificate);
 
 router.use(protect);
 router.get("/checklist/:documentType", getChecklist);           // Feature 2

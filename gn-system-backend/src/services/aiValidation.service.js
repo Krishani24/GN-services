@@ -81,3 +81,74 @@ Respond ONLY in this JSON format:
     };
   }
 };
+
+/**
+ * Advisory-only tampering triage for an uploaded document image.
+ * This does NOT certify a document as genuine — it only flags visible
+ * signs of digital editing so a GN officer can review more closely.
+ * Never used to block or auto-reject a submission.
+ */
+exports.checkAuthenticity = async (filePath, mimeType, fieldName) => {
+  const isImage = ["image/jpeg", "image/png"].includes(mimeType);
+  if (!isImage) {
+    // PDFs aren't run through vision triage — leave for manual review.
+    return { flag: "unchecked", reasons: [] };
+  }
+
+  try {
+    const fileBuffer = fs.readFileSync(filePath);
+    const base64Data = fileBuffer.toString("base64");
+
+    const prompt = `You are assisting a Grama Niladhari (GN) officer in Sri Lanka by triaging an uploaded "${fieldName}" document image for visible signs of digital tampering.
+
+Do NOT attempt to certify that this document is genuine or authentic — that determination is always made by the human officer. Your only job is to flag visible tampering signals, if any, such as:
+- Mismatched fonts or text sizes
+- Cloned or blurred regions
+- Inconsistent lighting or shadows around text/photo areas
+- Misaligned or warped text lines
+- Compression artifacts concentrated in one area (suggesting local editing)
+- Basic sanity issues: the image is not a legible document, is the wrong document type, or is a blank page/screenshot
+
+If you see none of these signals, respond with a "clear" flag. Do not guess or speculate beyond what is visibly in the image.
+
+Respond ONLY in this JSON format:
+{
+  "flag": "clear" or "suspicious",
+  "reasons": ["short reason 1", "short reason 2"]
+}`;
+
+    const response = await client.messages.create({
+      model: "claude-sonnet-5",
+      max_tokens: 300,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: mimeType,
+                data: base64Data,
+              },
+            },
+            { type: "text", text: prompt },
+          ],
+        },
+      ],
+    });
+
+    const text = response.content[0].text;
+    const cleaned = text.replace(/```json|```/g, "").trim();
+    const result = JSON.parse(cleaned);
+
+    return {
+      flag: result.flag === "suspicious" ? "suspicious" : "clear",
+      reasons: Array.isArray(result.reasons) ? result.reasons : [],
+    };
+  } catch (err) {
+    console.error("Authenticity triage error:", err.message);
+    // Fail safe — never block the upload because this check errored.
+    return { flag: "unchecked", reasons: [] };
+  }
+};

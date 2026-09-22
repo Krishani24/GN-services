@@ -243,7 +243,10 @@ export default function OfficerDashboard() {
             <>
               <h2 style={{...s.pageTitle, fontSize:20, marginTop:32, marginBottom:16}}>Pending Document Reviews</h2>
               <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(300px,1fr))', gap:16 }}>
-                {docs.filter(d=>d.status==='submitted').slice(0,6).map(doc => (
+                {docs.filter(d=>d.status==='submitted').slice(0,6).map(doc => {
+                  const suspiciousFiles = (doc.uploadedFiles || []).filter(f => f.authenticityFlag === 'suspicious');
+                  const suspiciousReasons = suspiciousFiles.flatMap(f => f.authenticityReasons || []);
+                  return (
                   <div key={doc._id} className="card" style={{ padding:'20px 24px' }}>
                     <div style={{ display:'flex', justifyContent:'space-between', marginBottom:12 }}>
                       <div>
@@ -252,6 +255,17 @@ export default function OfficerDashboard() {
                       </div>
                       <span className="badge badge-pending">Pending Review</span>
                     </div>
+                    {suspiciousFiles.length > 0 && (
+                      <div
+                        title={suspiciousReasons.join('; ')}
+                        style={{ fontSize:12, color:'#a83900', background:'rgba(168,57,0,0.08)', border:'1px solid rgba(168,57,0,0.25)', borderRadius:6, padding:'6px 10px', marginBottom:12, cursor:'help' }}
+                      >
+                        ⚠ Review closely — possible tampering signs
+                        {suspiciousReasons.length > 0 && (
+                          <div style={{ fontSize:11, color:'#8a5a3a', marginTop:2 }}>{suspiciousReasons.join('; ')}</div>
+                        )}
+                      </div>
+                    )}
                     <div style={{ fontSize:13, color:'#75777f', marginBottom:16 }}>
                       Submitted: {new Date(doc.createdAt).toLocaleDateString()}
                     </div>
@@ -260,7 +274,8 @@ export default function OfficerDashboard() {
                       <button className="btn btn-sm" style={{flex:1, background:'rgba(186,26,26,0.1)', color:'#ba1a1a', border:'1px solid rgba(186,26,26,0.2)'}} onClick={() => handleDocumentReview(doc._id, 'rejected')}>✗ Reject</button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}
