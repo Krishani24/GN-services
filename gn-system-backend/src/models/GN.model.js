@@ -29,6 +29,31 @@ const gnSchema = new mongoose.Schema(
         counter: Number,
       },
     ],
+    // Feature 2: Weekly duty schedule, settable by the officer or an admin.
+    dutySchedule: [
+      {
+        day: {
+          type: String,
+          enum: [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+          ],
+          required: true,
+        },
+        start: { type: String, required: true }, // "09:00"
+        end: { type: String, required: true }, // "17:00"
+        type: {
+          type: String,
+          enum: ["office", "field", "leave", "meeting"],
+          default: "office",
+        },
+      },
+    ],
   },
   { timestamps: true }
 );

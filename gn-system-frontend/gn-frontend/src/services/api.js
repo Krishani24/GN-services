@@ -135,6 +135,9 @@ export const gnAPI = {
   toggleStatus: (status) => api.patch('/gn/status', { status }),
   setupMFA: () => api.post('/gn/mfa/setup'),
   enableMFA: (otp) => api.post('/gn/mfa/enable', { otp }),
+  getWorkload: () => api.get('/gn/workload'),
+  getDutySchedule: () => api.get('/gn/duty-schedule'),
+  updateDutySchedule: (dutySchedule) => api.patch('/gn/duty-schedule', { dutySchedule }),
 };
 
 export const adminAPI = {

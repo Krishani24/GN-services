@@ -320,3 +320,46 @@ exports.updateOfficerStatus = async (req, res) => {
     res.status(500).json({ success: false, message: err.message });
   }
 };
+
+const DUTY_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const DUTY_TYPES = ["office", "field", "leave", "meeting"];
+
+// Feature 2: admin sets/replaces any officer's weekly duty schedule
+exports.updateOfficerDutySchedule = async (req, res) => {
+  try {
+    const { officerId } = req.params;
+    const { dutySchedule } = req.body; // array of {day, start, end, type}
+    if (!Array.isArray(dutySchedule)) {
+      return res.status(400).json({ success: false, message: "dutySchedule must be an array" });
+    }
+    for (const slot of dutySchedule) {
+      if (
+        !DUTY_DAYS.includes(slot.day) ||
+        !slot.start ||
+        !slot.end ||
+        (slot.type && !DUTY_TYPES.includes(slot.type))
+      ) {
+        return res.status(400).json({ success: false, message: "Invalid duty schedule entry" });
+      }
+    }
+
+    const officer = await GN.findByIdAndUpdate(
+      officerId,
+      { dutySchedule },
+      { new: true, runValidators: true }
+    );
+    if (!officer) return res.status(404).json({ success: false, message: "Officer not found" });
+
+    logAudit(req, {
+      action: "officer.duty_schedule_updated",
+      targetType: "GN",
+      targetId: officer._id,
+      description: `Admin updated duty schedule for officer ${officer.name}`,
+      metadata: { dutySchedule },
+    });
+
+    res.json({ success: true, data: officer.dutySchedule });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};

@@ -2,6 +2,7 @@ const GN = require("../models/GN.model");
 const Citizen = require("../models/Citizen.model");
 const User = require("../models/User.model");
 const speakeasy = require("speakeasy");
+const { computeWorkload } = require("../utils/workload");
 
 // Get all GN divisions for registration and citizen lookup
 exports.getAll = async (req, res) => {
@@ -24,7 +25,71 @@ exports.getDashboard = async (req, res) => {
     if (!gn) {
       return res.status(404).json({ success: false, message: "GN not found" });
     }
-    res.json({ success: true, data: gn });
+    const workload = await computeWorkload(gn._id);
+    res.json({ success: true, data: { ...gn.toObject(), workload } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Feature 2: officer's own workload band (also included in getDashboard,
+// exposed standalone since Feature 4's slot scoring needs it per-GN too)
+exports.getWorkload = async (req, res) => {
+  try {
+    const gn = await GN.findOne({ userId: req.user._id });
+    if (!gn) {
+      return res.status(404).json({ success: false, message: "GN profile not found" });
+    }
+    const workload = await computeWorkload(gn._id);
+    res.json({ success: true, data: workload });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+const DUTY_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const DUTY_TYPES = ["office", "field", "leave", "meeting"];
+
+// Feature 2: officer views own weekly duty schedule
+exports.getDutySchedule = async (req, res) => {
+  try {
+    const gn = await GN.findOne({ userId: req.user._id }).select("dutySchedule");
+    if (!gn) {
+      return res.status(404).json({ success: false, message: "GN profile not found" });
+    }
+    res.json({ success: true, data: gn.dutySchedule });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Feature 2: officer sets/replaces own weekly duty schedule
+exports.updateDutySchedule = async (req, res) => {
+  try {
+    const { dutySchedule } = req.body; // array of {day, start, end, type}
+    if (!Array.isArray(dutySchedule)) {
+      return res.status(400).json({ success: false, message: "dutySchedule must be an array" });
+    }
+    for (const slot of dutySchedule) {
+      if (
+        !DUTY_DAYS.includes(slot.day) ||
+        !slot.start ||
+        !slot.end ||
+        (slot.type && !DUTY_TYPES.includes(slot.type))
+      ) {
+        return res.status(400).json({ success: false, message: "Invalid duty schedule entry" });
+      }
+    }
+
+    const gn = await GN.findOneAndUpdate(
+      { userId: req.user._id },
+      { dutySchedule },
+      { new: true, runValidators: true }
+    );
+    if (!gn) {
+      return res.status(404).json({ success: false, message: "GN profile not found" });
+    }
+    res.json({ success: true, data: gn.dutySchedule });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

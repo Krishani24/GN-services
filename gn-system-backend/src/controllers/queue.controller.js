@@ -3,6 +3,7 @@
 // keeps the queue feature working reliably in dev, demo, and production
 // without needing a separately-running Redis instance.
 const Appointment = require("../models/Appointment.model");
+const { getAvgServiceMinutes } = require("../utils/waitTime");
 
 // Normalize a date string/Date to the start-of-day boundaries used to scope
 // a queue to "this GN, this day".
@@ -97,12 +98,15 @@ exports.joinQueue = async (req, res) => {
     const queue = await recomputeAndBroadcast(req.io, appointment.gnId._id, dateKey);
     const mine = queue.find((a) => a._id.toString() === appointment._id.toString());
 
+    const avgServiceMinutes = await getAvgServiceMinutes(appointment.documentType);
+
     res.json({
       success: true,
       data: {
         position: mine ? mine.queuePosition : 1,
         total: queue.length,
-        estimatedWaitMinutes: mine ? (mine.queuePosition - 1) * 15 : 0,
+        avgServiceMinutes,
+        estimatedWaitMinutes: mine ? (mine.queuePosition - 1) * avgServiceMinutes : 0,
       },
     });
   } catch (err) {
@@ -125,9 +129,26 @@ exports.getQueueStatus = async (req, res) => {
       .populate("citizenId", "fullName")
       .select("_id queuePosition queueEnteredAt citizenId documentType timeSlot");
 
+    // Feature 3: per-row estimated wait, using each citizen's own service
+    // type's real average duration (falls back to 15 min with no history).
+    const avgCache = new Map();
+    const queueWithWait = await Promise.all(
+      queue.map(async (appt) => {
+        if (!avgCache.has(appt.documentType)) {
+          avgCache.set(appt.documentType, await getAvgServiceMinutes(appt.documentType));
+        }
+        const avgServiceMinutes = avgCache.get(appt.documentType);
+        return {
+          ...appt.toObject(),
+          avgServiceMinutes,
+          estimatedWaitMinutes: (appt.queuePosition - 1) * avgServiceMinutes,
+        };
+      })
+    );
+
     res.json({
       success: true,
-      data: { total: queue.length, queue },
+      data: { total: queueWithWait.length, queue: queueWithWait },
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -196,13 +217,16 @@ exports.getMyPosition = async (req, res) => {
       inQueue: true,
     });
 
+    const avgServiceMinutes = await getAvgServiceMinutes(appointment.documentType);
+
     res.json({
       success: true,
       data: {
         inQueue: true,
         position: appointment.queuePosition || 1,
         total,
-        estimatedWaitMinutes: ((appointment.queuePosition || 1) - 1) * 15,
+        avgServiceMinutes,
+        estimatedWaitMinutes: ((appointment.queuePosition || 1) - 1) * avgServiceMinutes,
       },
     });
   } catch (err) {

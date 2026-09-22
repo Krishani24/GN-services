@@ -94,18 +94,21 @@ export default function OfficerQueueControl() {
               </div>
               <div className="table-wrapper">
                 <table>
-                  <thead><tr><th>#</th><th>Citizen</th><th>Service</th><th>Slot</th></tr></thead>
+                  <thead><tr><th>#</th><th>Citizen</th><th>Service</th><th>Slot</th><th>Est. Wait</th></tr></thead>
                   <tbody>
                     {loading ? (
-                      <tr><td colSpan={4} style={s.emptyCell}>Loading queue…</td></tr>
+                      <tr><td colSpan={5} style={s.emptyCell}>Loading queue…</td></tr>
                     ) : queue.queue.length === 0 ? (
-                      <tr><td colSpan={4} style={s.emptyCell}>No citizens waiting for this date.</td></tr>
+                      <tr><td colSpan={5} style={s.emptyCell}>No citizens waiting for this date.</td></tr>
                     ) : queue.queue.map((appt, i) => (
                       <tr key={appt._id}>
                         <td style={{ fontWeight: 700, color: i === 0 ? '#fe7033' : '#111c2c' }}>{i + 1}{i === 0 ? ' (Next)' : ''}</td>
                         <td>{appt.citizenId?.fullName || '—'}</td>
                         <td style={{ textTransform: 'capitalize' }}>{(appt.documentType || '').replace(/_/g, ' ')}</td>
                         <td style={{ fontSize: 13, color: '#75777f' }}>{appt.timeSlot}</td>
+                        <td style={{ fontSize: 13, color: '#75777f' }}>
+                          {i === 0 ? 'Now' : `~${appt.estimatedWaitMinutes} min`}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

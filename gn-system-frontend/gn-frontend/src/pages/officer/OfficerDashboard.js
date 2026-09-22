@@ -7,6 +7,9 @@ import Topbar  from '../../components/Topbar';
 
 const STATUS_COLORS = { pending:'#fe7033', confirmed:'#3b82f6', completed:'#22c55e', cancelled:'#ba1a1a' };
 const READINESS_COLORS = { Ready:'#22c55e', 'Almost Ready':'#fe7033', Incomplete:'#ba1a1a' };
+const WORKLOAD_COLORS = { LOW:'#22c55e', MED:'#fe7033', HIGH:'#ba1a1a' };
+const DUTY_TYPE_COLORS = { office:'#3b82f6', field:'#a78bfa', leave:'#ba1a1a', meeting:'#fe7033' };
+const DUTY_DAYS = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
 const todayKey = () => new Date().toISOString().split('T')[0];
 
 export default function OfficerDashboard() {
@@ -17,6 +20,10 @@ export default function OfficerDashboard() {
   const [activeTab, setTab] = useState('pending');
   const [status, setStatus] = useState('offline');
   const [message, setMessage] = useState('');
+  const [workload, setWorkload] = useState(null);
+  const [dutySchedule, setDutySchedule] = useState([]);
+  const [newSlot, setNewSlot] = useState({ day: 'monday', start: '09:00', end: '17:00', type: 'office' });
+  const [scheduleSaving, setScheduleSaving] = useState(false);
 
   const refresh = () => {
     // NOTE: the backend requires a `date` query param to build its day-range
@@ -36,6 +43,8 @@ export default function OfficerDashboard() {
       setDocs(d.data?.data || []);
       setBroadcasts(b.data?.data || []);
       setStatus(g.data?.data?.status || 'offline');
+      setWorkload(g.data?.data?.workload || null);
+      setDutySchedule(g.data?.data?.dutySchedule || []);
     }).catch(()=>{}).finally(()=>setLoading(false));
 
     // Live updates: refresh the appointment list whenever something changes.
@@ -59,6 +68,26 @@ export default function OfficerDashboard() {
     } catch {
       setMessage('Unable to update status');
     }
+  };
+
+  const saveDutySchedule = async (updated) => {
+    setScheduleSaving(true);
+    try {
+      const res = await gnAPI.updateDutySchedule(updated);
+      setDutySchedule(res.data?.data || updated);
+    } catch {
+      setMessage('Unable to update duty schedule');
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
+  const handleAddDutySlot = () => {
+    saveDutySchedule([...dutySchedule, newSlot]);
+  };
+
+  const handleRemoveDutySlot = (idx) => {
+    saveDutySchedule(dutySchedule.filter((_, i) => i !== idx));
   };
 
   const handleBroadcast = async () => {
@@ -153,7 +182,18 @@ export default function OfficerDashboard() {
             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12 }}>
               <div>
                 <div style={{ fontSize:12, fontWeight:700, letterSpacing:'0.15em', color:'#fe7033' }}>OFFICE STATUS</div>
-                <div style={{ fontWeight:700, color:'#0d2348' }}>Current availability: {status}</div>
+                <div style={{ fontWeight:700, color:'#0d2348', display:'flex', alignItems:'center', gap:10 }}>
+                  Current availability: {status}
+                  {workload && (
+                    <span title={`${workload.appointmentsToday} appointment(s) today + ${workload.docsToVerify} doc(s) to verify`} style={{
+                      fontSize:11, fontWeight:700, borderRadius:99, padding:'3px 10px',
+                      background: `${WORKLOAD_COLORS[workload.band] || '#75777f'}20`,
+                      color: WORKLOAD_COLORS[workload.band] || '#75777f',
+                    }}>
+                      Workload: {workload.band}
+                    </span>
+                  )}
+                </div>
               </div>
               <div style={{ display:'flex', gap:10 }}>
                 <select value={status} onChange={(e) => setStatus(e.target.value)} className="select" style={{ minWidth:140 }}>
@@ -167,6 +207,43 @@ export default function OfficerDashboard() {
             <div style={{ display:'flex', gap:10 }}>
               <input className="input" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Send a quick broadcast to your division" />
               <button className="btn btn-secondary btn-sm" onClick={handleBroadcast}>Send</button>
+            </div>
+          </div>
+
+          {/* Weekly duty schedule */}
+          <div className="card" style={{ padding:'20px 24px', marginBottom:24 }}>
+            <div style={{ fontSize:12, fontWeight:700, letterSpacing:'0.15em', color:'#fe7033', marginBottom:12 }}>WEEKLY DUTY SCHEDULE</div>
+            {dutySchedule.length === 0 ? (
+              <div style={{ fontSize:13, color:'#75777f', marginBottom:12 }}>No duty slots set yet.</div>
+            ) : (
+              <div style={{ display:'flex', flexWrap:'wrap', gap:8, marginBottom:12 }}>
+                {dutySchedule.map((slot, idx) => (
+                  <span key={slot._id || idx} style={{
+                    display:'inline-flex', alignItems:'center', gap:8,
+                    fontSize:12, borderRadius:8, padding:'6px 10px',
+                    background: `${DUTY_TYPE_COLORS[slot.type] || '#75777f'}15`,
+                    border: `1px solid ${DUTY_TYPE_COLORS[slot.type] || '#75777f'}40`,
+                    color:'#0d2348', textTransform:'capitalize',
+                  }}>
+                    {slot.day} {slot.start}–{slot.end} · <span style={{ color: DUTY_TYPE_COLORS[slot.type] || '#75777f', fontWeight:700 }}>{slot.type}</span>
+                    <button onClick={() => handleRemoveDutySlot(idx)} disabled={scheduleSaving} style={{ border:'none', background:'transparent', color:'#ba1a1a', cursor:'pointer', fontWeight:700 }}>×</button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+              <select className="select" value={newSlot.day} onChange={(e) => setNewSlot({ ...newSlot, day: e.target.value })}>
+                {DUTY_DAYS.map(d => <option key={d} value={d}>{d.charAt(0).toUpperCase()+d.slice(1)}</option>)}
+              </select>
+              <input className="input" type="time" style={{ width:110 }} value={newSlot.start} onChange={(e) => setNewSlot({ ...newSlot, start: e.target.value })} />
+              <input className="input" type="time" style={{ width:110 }} value={newSlot.end} onChange={(e) => setNewSlot({ ...newSlot, end: e.target.value })} />
+              <select className="select" value={newSlot.type} onChange={(e) => setNewSlot({ ...newSlot, type: e.target.value })}>
+                <option value="office">Office</option>
+                <option value="field">Field</option>
+                <option value="leave">Leave</option>
+                <option value="meeting">Meeting</option>
+              </select>
+              <button className="btn btn-primary btn-sm" disabled={scheduleSaving} onClick={handleAddDutySlot}>+ Add Slot</button>
             </div>
           </div>
 

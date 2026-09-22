@@ -12,6 +12,7 @@ const {
   createOfficer,
   updateCitizenStatus,
   updateOfficerStatus,
+  updateOfficerDutySchedule,
 } = require("../controllers/admin.controller");
 
 router.use(protect, authorize("admin"));
@@ -26,5 +27,6 @@ router.get("/reports", getReports);
 router.get("/audit-logs", getAuditLogs);
 router.patch("/citizens/:citizenId/status", updateCitizenStatus);
 router.patch("/officers/:officerId/status", updateOfficerStatus);
+router.patch("/officers/:officerId/duty-schedule", updateOfficerDutySchedule);
 
 module.exports = router;
