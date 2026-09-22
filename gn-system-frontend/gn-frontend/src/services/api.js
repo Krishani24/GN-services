@@ -94,6 +94,7 @@ export const documentAPI = {
 // ── Appointments ──────────────────────────────────────────────────────────────
 export const appointmentAPI = {
   getSlots:       (params)  => api.get('/appointments/slots', { params }),
+  recommendSlot:  (params)  => api.get('/appointments/recommend-slot', { params }), // Feature 4
   book:           (payload) => api.post('/appointments', payload),
   getMyBookings:  ()        => api.get('/appointments/mine'),
   cancel:         (id, reason) => api.delete(`/appointments/${id}`, { data: { reason } }),

@@ -61,6 +61,7 @@ export default function ApplyServicePage() {
   const [error,      setError]   = useState('');
   const [readiness,  setReadiness] = useState(0);      // Feature 1: server-computed readiness %
   const [readinessBand, setReadinessBand] = useState('Incomplete');
+  const [recommended, setRecommended] = useState(null); // Feature 4: top recommended slot + reason
 
   const READINESS_COLORS = { Ready:'#22c55e', 'Almost Ready':'#fe7033', Incomplete:'#ba1a1a' };
 
@@ -104,7 +105,14 @@ export default function ApplyServicePage() {
       .then(res => setSlots(res.data?.data?.available || []))
       .catch(() => setSlots([]))
       .finally(() => setSlotsLoading(false));
-  }, [gnId, appointmentDate]);
+
+    // Feature 4: smart slot recommendation, best-effort — if it fails the
+    // citizen can still pick a slot manually from the grid above.
+    setRecommended(null);
+    appointmentAPI.recommendSlot({ gnId, date: appointmentDate.toISOString(), documentId: documentId || undefined, documentType })
+      .then(res => setRecommended(res.data?.data?.recommended?.[0] || null))
+      .catch(() => setRecommended(null));
+  }, [gnId, appointmentDate]); // eslint-disable-line
 
   // Required documents that haven't been successfully uploaded yet.
   const missingRequiredDocs = checklist.filter(d => d.required && aiStatus[d.label] !== 'ok');
@@ -337,6 +345,16 @@ export default function ApplyServicePage() {
                             );
                           })}
                         </div>
+
+                        {recommended && recommended.slot !== slot && (
+                          <div style={{ marginTop:20, background:'rgba(34,197,94,0.08)', border:'1px solid rgba(34,197,94,0.3)', borderRadius:8, padding:'14px 16px', display:'flex', justifyContent:'space-between', alignItems:'center', gap:16 }}>
+                            <div>
+                              <div style={{ fontSize:12, fontWeight:700, color:'#22c55e', marginBottom:2 }}>✨ RECOMMENDED: {recommended.slot}</div>
+                              <div style={{ fontSize:12, color:'#44474e' }}>{recommended.reason}</div>
+                            </div>
+                            <button className="btn btn-outline" style={{ flexShrink:0, borderColor:'#22c55e', color:'#22c55e' }} onClick={()=>setSlot(recommended.slot)}>Use this slot</button>
+                          </div>
+                        )}
 
                         <div style={{ fontSize:12, fontWeight:700, letterSpacing:'0.1em', color:'#75777f', marginTop:28, marginBottom:10 }}>SELECT A TIME SLOT</div>
                         {slotsLoading ? (

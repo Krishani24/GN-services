@@ -6,6 +6,7 @@ const {
   getMyAppointments,
   getGNAppointments,
   getAvailableSlots,
+  recommendSlot,
   cancelAppointment,
   updateAppointmentStatus,
   rejectAppointment,
@@ -16,6 +17,7 @@ const { protect, authorize } = require("../middlewares/auth.middleware");
 
 router.use(protect);
 router.get("/slots", getAvailableSlots);                        // public-ish
+router.get("/recommend-slot", authorize("citizen"), recommendSlot); // Feature 4
 router.post("/", authorize("citizen"), bookAppointment);
 router.get("/mine", authorize("citizen"), getMyAppointments);
 router.delete("/:appointmentId", authorize("citizen"), cancelAppointment);

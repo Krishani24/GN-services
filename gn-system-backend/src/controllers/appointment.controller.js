@@ -5,6 +5,7 @@ const { v4: uuidv4 } = require("uuid");
 const QRCode = require("qrcode");
 const { sendNotificationEmail } = require("../utils/email");
 const { logAudit } = require("../utils/auditLog");
+const { recommendSlots } = require("../utils/recommendSlot");
 
 const ALL_SLOTS = [
   "08:30 - 09:00", "09:00 - 09:30", "09:30 - 10:00",
@@ -205,6 +206,36 @@ exports.getAvailableSlots = async (req, res) => {
     const available = ALL_SLOTS.filter((slot) => !bookedSlots.includes(slot));
 
     res.json({ success: true, data: { available, booked: bookedSlots } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Citizen: Feature 4 — Smart Appointment Recommendation.
+// Ranks open slots (already excluding field-duty/leave) by officer workload,
+// document readiness, a rule-based priority signal, and slot earliness, with
+// a short explainable reason per slot.
+exports.recommendSlot = async (req, res) => {
+  try {
+    const { gnId, date, documentId, documentType } = req.query;
+    if (!gnId || !date) {
+      return res.status(400).json({ success: false, message: "gnId and date are required" });
+    }
+
+    const citizen = await Citizen.findOne({ userId: req.user._id });
+    if (!citizen) {
+      return res.status(404).json({ success: false, message: "Citizen profile not found" });
+    }
+
+    const result = await recommendSlots({
+      gnId,
+      date,
+      documentId,
+      documentType,
+      citizenId: citizen._id,
+    });
+
+    res.json({ success: true, data: result });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
