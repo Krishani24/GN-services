@@ -9,6 +9,7 @@ const PDFDocument = require("pdfkit");
 const QRCode = require("qrcode");
 const { validateDocumentWithAI, checkAuthenticity } = require("../services/aiValidation.service");
 const { getDocumentChecklist } = require("../utils/documentChecklist");
+const { computeReadiness } = require("../utils/documentReadiness");
 const { sendNotificationEmail } = require("../utils/email");
 const { logAudit } = require("../utils/auditLog");
 const { signCertificateData, verifySignature, getPublicKeyPem } = require("../utils/certSigning");
@@ -146,11 +147,14 @@ exports.uploadAndValidate = [
       if (checklistItem) checklistItem.submitted = true;
       await document.save();
 
+      // Feature 1: readiness band, computed post-save so the wizard can
+      // show live progress right after this upload without a second request.
       res.json({
         success: true,
         data: {
           file: fileEntry,
           validationResult,
+          ...computeReadiness(document.checklist),
         },
       });
     } catch (err) {
@@ -203,7 +207,12 @@ exports.getCitizenDocuments = async (req, res) => {
     const documents = await Document.find({ citizenId: citizen._id }).sort(
       "-createdAt"
     );
-    res.json({ success: true, data: documents });
+    // Feature 1: attach computed readiness/band to each application.
+    const withReadiness = documents.map((doc) => ({
+      ...doc.toObject(),
+      ...computeReadiness(doc.checklist),
+    }));
+    res.json({ success: true, data: withReadiness });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -219,7 +228,12 @@ exports.getGNDocuments = async (req, res) => {
     const documents = await Document.find({ gnId: gn._id })
       .populate("citizenId", "fullName nic")
       .sort("-createdAt");
-    res.json({ success: true, data: documents });
+    // Feature 1: attach computed readiness/band for the GN review view.
+    const withReadiness = documents.map((doc) => ({
+      ...doc.toObject(),
+      ...computeReadiness(doc.checklist),
+    }));
+    res.json({ success: true, data: withReadiness });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

@@ -59,6 +59,10 @@ export default function ApplyServicePage() {
   const [aiStatus,   setAiStatus]= useState({});   // { docKey: 'validating'|'ok'|'error' }
   const [submitting, setSubmit]  = useState(false);
   const [error,      setError]   = useState('');
+  const [readiness,  setReadiness] = useState(0);      // Feature 1: server-computed readiness %
+  const [readinessBand, setReadinessBand] = useState('Incomplete');
+
+  const READINESS_COLORS = { Ready:'#22c55e', 'Almost Ready':'#fe7033', Incomplete:'#ba1a1a' };
 
   const STEPS = ['Service Info', 'Upload Documents', 'Book Appointment', 'Confirm & Submit'];
 
@@ -134,8 +138,12 @@ export default function ApplyServicePage() {
       fd.append('documentFile', file);
       fd.append('documentId', docId);
       fd.append('fieldName', key);
-      await documentAPI.uploadAndValidate(fd);
+      const res = await documentAPI.uploadAndValidate(fd);
       setAiStatus(a => ({ ...a, [key]: 'ok' }));
+      if (typeof res.data?.data?.readiness === 'number') {
+        setReadiness(res.data.data.readiness);
+        setReadinessBand(res.data.data.band || 'Incomplete');
+      }
     } catch {
       setAiStatus(a => ({ ...a, [key]: 'error' }));
     }
@@ -258,6 +266,17 @@ export default function ApplyServicePage() {
                   <div>
                     <h2 style={s.stepTitle}>Upload Documents</h2>
                     <p style={s.stepDesc}>Our AI system will validate your documents automatically. Upload clear, colour scans or photos.</p>
+                    {documentId && (
+                      <div style={{ display:'flex', alignItems:'center', gap:10, marginTop:14 }}>
+                        <span style={{
+                          fontSize:12, fontWeight:700, borderRadius:99, padding:'4px 12px',
+                          background: `${READINESS_COLORS[readinessBand]}20`,
+                          color: READINESS_COLORS[readinessBand],
+                        }}>
+                          {readinessBand} · {readiness}% ready
+                        </span>
+                      </div>
+                    )}
                     <div style={{ display:'flex', flexDirection:'column', gap:16, marginTop:24 }}>
                       {checklist.map(doc => (
                         <div key={doc.label} style={s.uploadZone}>
@@ -355,6 +374,7 @@ export default function ApplyServicePage() {
                         ['Service',     service.label],
                         ['Purpose',     purpose || '—'],
                         ['Documents',   `${checklist.filter(d => aiStatus[d.label] === 'ok').length}/${checklist.length} uploaded`],
+                        ['Readiness',   `${readinessBand} · ${readiness}%`],
                         ['Appointment', slot ? `${appointmentDate.toLocaleDateString('en-LK',{weekday:'short',month:'short',day:'numeric'})} · ${slot}` : 'Not selected'],
                         ['Fee',         service.fee],
                       ].map(([k,v])=>(

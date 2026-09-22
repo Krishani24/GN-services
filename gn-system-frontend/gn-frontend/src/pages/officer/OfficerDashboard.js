@@ -6,6 +6,7 @@ import Sidebar from '../../components/Sidebar';
 import Topbar  from '../../components/Topbar';
 
 const STATUS_COLORS = { pending:'#fe7033', confirmed:'#3b82f6', completed:'#22c55e', cancelled:'#ba1a1a' };
+const READINESS_COLORS = { Ready:'#22c55e', 'Almost Ready':'#fe7033', Incomplete:'#ba1a1a' };
 const todayKey = () => new Date().toISOString().split('T')[0];
 
 export default function OfficerDashboard() {
@@ -254,6 +255,15 @@ export default function OfficerDashboard() {
                         <div style={{ fontSize:12, color:'#75777f', marginTop:2 }}>{doc.citizenId?.fullName || 'Citizen'}</div>
                       </div>
                       <span className="badge badge-pending">Pending Review</span>
+                    </div>
+                    <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:12 }}>
+                      <span style={{
+                        fontSize:11, fontWeight:700, borderRadius:99, padding:'3px 10px',
+                        background: `${READINESS_COLORS[doc.band] || '#75777f'}20`,
+                        color: READINESS_COLORS[doc.band] || '#75777f',
+                      }}>
+                        {doc.band || 'Incomplete'} · {doc.readiness ?? 0}%
+                      </span>
                     </div>
                     {suspiciousFiles.length > 0 && (
                       <div
