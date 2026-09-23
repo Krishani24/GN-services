@@ -6,6 +6,7 @@ const Document = require("../models/Document.model");
 const AuditLog = require("../models/AuditLog.model");
 const { sendNotificationEmail } = require("../utils/email");
 const { logAudit } = require("../utils/auditLog");
+const { computeAnalytics } = require("../utils/analytics");
 
 // Build a live division summary from real data instead of a hardcoded list,
 // so it reflects whatever officers/citizens actually exist in the DB.
@@ -157,6 +158,16 @@ exports.getReports = async (req, res) => {
         rejectedDocuments: rejectedDocs,
       },
     });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Feature 5: Analytics Dashboard — real-DB aggregates only.
+exports.getAnalytics = async (req, res) => {
+  try {
+    const data = await computeAnalytics();
+    res.json({ success: true, data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
