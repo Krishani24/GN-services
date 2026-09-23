@@ -148,6 +148,7 @@ export const adminAPI = {
   getDivisions: () => api.get('/admin/divisions'),
   getServices: () => api.get('/admin/services'),
   getReports: () => api.get('/admin/reports'),
+  getAnalytics: () => api.get('/admin/analytics'),
   getAuditLogs: (params) => api.get('/admin/audit-logs', { params }),
   createOfficer: (payload) => api.post('/admin/officers', payload),
   updateCitizenStatus: (id, isActive) => api.patch(`/admin/citizens/${id}/status`, { isActive }),

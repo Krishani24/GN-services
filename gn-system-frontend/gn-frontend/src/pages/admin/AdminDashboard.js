@@ -27,6 +27,9 @@ const ACTIVITY = [
   { officer:'Nimal Ratne',   initials:'NR', div:'Matara-01',   action:'Queue broadcast sent',                time:'22 min ago',color:'#22c55e' },
 ];
 
+const humanizeDocType = (v) => (v || '—').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+const formatHour = (h) => `${String(h).padStart(2, '0')}:00`;
+
 export default function AdminDashboard() {
   const [period, setPeriod] = useState('today');
   const [overview, setOverview] = useState(null);
@@ -39,6 +42,9 @@ export default function AdminDashboard() {
   const [creatingOfficer, setCreatingOfficer] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [analytics, setAnalytics] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState('');
 
   const loadData = () => {
     Promise.all([adminAPI.getOverview(), adminAPI.getCitizens(), adminAPI.getOfficers()]).then(([o, c, r]) => {
@@ -59,6 +65,16 @@ export default function AdminDashboard() {
       .then(r => setAuditLogs(r.data?.data || []))
       .catch(() => setAuditLogs([]))
       .finally(() => setAuditLoading(false));
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'analytics') return;
+    setAnalyticsLoading(true);
+    setAnalyticsError('');
+    adminAPI.getAnalytics()
+      .then(r => setAnalytics(r.data?.data || null))
+      .catch(err => setAnalyticsError(err.response?.data?.message || 'Could not load analytics.'))
+      .finally(() => setAnalyticsLoading(false));
   }, [activeTab]);
 
   const stats = overview?.stats || {};
@@ -111,11 +127,11 @@ export default function AdminDashboard() {
           { icon:'🗺️', label:'District Overview', tab: null },
           { icon:'🏅', label:'Officer Accounts', tab:'officers' },
           { icon:'👥', label:'Citizen Registry', tab:'citizens' },
-          { icon:'📈', label:'Reports & Analytics', tab: null },
+          { icon:'📈', label:'Reports & Analytics', tab:'analytics' },
           { icon:'📋', label:'Audit Logs', tab:'audit' },
           { icon:'⚙️', label:'System Config', tab: null },
         ].map(item => {
-          const isActive = item.tab ? activeTab === item.tab : item.label === 'Oversight Command' && !['officers','citizens','audit'].includes(activeTab);
+          const isActive = item.tab ? activeTab === item.tab : item.label === 'Oversight Command' && !['officers','citizens','audit','analytics'].includes(activeTab);
           return (
             <div
               key={item.label}
@@ -270,8 +286,8 @@ export default function AdminDashboard() {
           </div>
 
           <div style={{ display:'flex', gap:8, marginBottom:16 }}>
-            {['citizens','officers','activity','audit'].map(tab => (
-              <button key={tab} onClick={() => setActiveTab(tab)} style={{ padding:'8px 14px', borderRadius:6, background: activeTab===tab ? '#fe7033' : 'rgba(255,255,255,0.06)', color: activeTab===tab ? '#fff' : 'rgba(255,255,255,0.45)', border:'1px solid rgba(255,255,255,0.08)', cursor:'pointer', textTransform:'capitalize' }}>{tab === 'audit' ? 'Audit Logs' : tab}</button>
+            {['citizens','officers','activity','analytics','audit'].map(tab => (
+              <button key={tab} onClick={() => setActiveTab(tab)} style={{ padding:'8px 14px', borderRadius:6, background: activeTab===tab ? '#fe7033' : 'rgba(255,255,255,0.06)', color: activeTab===tab ? '#fff' : 'rgba(255,255,255,0.45)', border:'1px solid rgba(255,255,255,0.08)', cursor:'pointer', textTransform:'capitalize' }}>{tab === 'audit' ? 'Audit Logs' : tab === 'analytics' ? 'Reports & Analytics' : tab}</button>
             ))}
           </div>
 
@@ -374,6 +390,123 @@ export default function AdminDashboard() {
               </table>
             </div>
           )}
+          {activeTab === 'analytics' && (
+            <div style={{ display:'flex', flexDirection:'column', gap:20 }}>
+              {analyticsLoading ? (
+                <div style={darkCard}><div style={{ ...tableCell, textAlign:'center', padding:'32px' }}>Loading analytics…</div></div>
+              ) : analyticsError ? (
+                <div style={darkCard}><div className="alert alert-error">{analyticsError}</div></div>
+              ) : !analytics ? (
+                <div style={darkCard}><div style={{ ...tableCell, textAlign:'center', padding:'32px' }}>No analytics data available.</div></div>
+              ) : (
+                <>
+                  {/* Request stats */}
+                  <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:16 }}>
+                    {[
+                      { label:'Total Requests', value: analytics.requestStats?.total || 0, icon:'📥', color:'#fe7033' },
+                      { label:'Completed', value: analytics.requestStats?.completed || 0, icon:'✅', color:'#22c55e' },
+                      { label:'Pending', value: analytics.requestStats?.pending || 0, icon:'⏳', color:'#f59e0b' },
+                      { label:'Cancelled', value: analytics.requestStats?.cancelled || 0, icon:'✖️', color:'#ef4444' },
+                    ].map(stat => (
+                      <div key={stat.label} style={darkCard}>
+                        <div style={{ display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:12 }}>
+                          <span style={{ fontSize:22 }}>{stat.icon}</span>
+                        </div>
+                        <div style={{ fontFamily:"'Barlow Condensed', sans-serif",fontWeight:900,fontSize:36,color:'#fff',lineHeight:1,marginBottom:4 }}>{stat.value}</div>
+                        <div style={{ fontSize:12,color:'rgba(255,255,255,0.35)',fontWeight:600 }}>{stat.label}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Rate cards */}
+                  <div style={{ display:'grid', gridTemplateColumns:'repeat(2,1fr)', gap:16 }}>
+                    <div style={darkCard}>
+                      <div style={{ fontSize:12,color:'rgba(255,255,255,0.35)',fontWeight:600,marginBottom:6 }}>Document Rejection Rate</div>
+                      <div style={{ fontFamily:"'Barlow Condensed', sans-serif",fontWeight:900,fontSize:32,color:'#fff' }}>{analytics.docRejectionRate}%</div>
+                      <div style={{ fontSize:12,color:'rgba(255,255,255,0.3)',marginTop:4 }}>{analytics.docApproved} approved · {analytics.docRejected} rejected</div>
+                    </div>
+                    <div style={darkCard}>
+                      <div style={{ fontSize:12,color:'rgba(255,255,255,0.35)',fontWeight:600,marginBottom:6 }}>Cancellation Rate</div>
+                      <div style={{ fontFamily:"'Barlow Condensed', sans-serif",fontWeight:900,fontSize:32,color:'#fff' }}>{analytics.cancellationRate}%</div>
+                      <div style={{ fontSize:12,color:'rgba(255,255,255,0.3)',marginTop:4 }}>{analytics.requestStats?.cancelled || 0} of {analytics.requestStats?.total || 0} requests</div>
+                    </div>
+                  </div>
+
+                  {/* Avg processing time + most requested services */}
+                  <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
+                    <div style={darkCard}>
+                      <h3 style={{ ...darkTitle, marginBottom:12 }}>Avg. Processing Time per Service</h3>
+                      <table style={{ width:'100%', borderCollapse:'collapse' }}>
+                        <thead><tr>{['Service','Avg Days','Completed'].map(h => <th key={h} style={tableHead}>{h}</th>)}</tr></thead>
+                        <tbody>
+                          {(analytics.avgProcessingTimePerService || []).length === 0 ? (
+                            <tr><td colSpan={3} style={{...tableCell, textAlign:'center', padding:'24px'}}>No completed requests yet.</td></tr>
+                          ) : analytics.avgProcessingTimePerService.map(s => (
+                            <tr key={s.documentType}>
+                              <td style={tableCell}>{humanizeDocType(s.documentType)}</td>
+                              <td style={tableCell}>{s.avgProcessingDays}d</td>
+                              <td style={tableCell}>{s.count}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div style={darkCard}>
+                      <h3 style={{ ...darkTitle, marginBottom:12 }}>Most Requested Services</h3>
+                      <table style={{ width:'100%', borderCollapse:'collapse' }}>
+                        <thead><tr>{['Service','Requests'].map(h => <th key={h} style={tableHead}>{h}</th>)}</tr></thead>
+                        <tbody>
+                          {(analytics.mostRequestedServices || []).map(s => (
+                            <tr key={s.documentType}>
+                              <td style={tableCell}>{humanizeDocType(s.documentType)}</td>
+                              <td style={tableCell}>{s.count}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Requests per division + peak hours */}
+                  <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:20 }}>
+                    <div style={darkCard}>
+                      <h3 style={{ ...darkTitle, marginBottom:12 }}>Requests per Division</h3>
+                      <table style={{ width:'100%', borderCollapse:'collapse' }}>
+                        <thead><tr>{['Division','Requests'].map(h => <th key={h} style={tableHead}>{h}</th>)}</tr></thead>
+                        <tbody>
+                          {(analytics.requestsPerDivision || []).map(d => (
+                            <tr key={d.division}>
+                              <td style={tableCell}>{d.division}</td>
+                              <td style={tableCell}>{d.count}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div style={darkCard}>
+                      <h3 style={{ ...darkTitle, marginBottom:12 }}>Peak Hours</h3>
+                      <table style={{ width:'100%', borderCollapse:'collapse' }}>
+                        <thead><tr>{['Hour','Bookings'].map(h => <th key={h} style={tableHead}>{h}</th>)}</tr></thead>
+                        <tbody>
+                          {(analytics.peakHours || []).length === 0 ? (
+                            <tr><td colSpan={2} style={{...tableCell, textAlign:'center', padding:'24px'}}>No booking data yet.</td></tr>
+                          ) : analytics.peakHours.map(h => (
+                            <tr key={h.hour}>
+                              <td style={tableCell}>{formatHour(h.hour)}</td>
+                              <td style={tableCell}>{h.count}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {activeTab === 'audit' && (
             <div style={darkCard}>
               <div style={{ display:'flex',justifyContent:'space-between',alignItems:'center',padding:'0 0 16px',borderBottom:'1px solid rgba(255,255,255,0.06)',marginBottom:0 }}>
