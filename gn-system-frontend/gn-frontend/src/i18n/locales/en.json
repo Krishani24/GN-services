@@ -1,0 +1,280 @@
+{
+  "applications": {"actions":"Actions","delete":"Delete","deleting":"Deleting…","deleteConfirm":"Delete this application from your lists? The review record is retained. Cancel any linked appointment first.","deleteFailed":"Could not delete the application."},
+  "nicUpload": {"required":"Upload your own NIC before continuing. Other documents are optional at this stage.","instruction":"Upload your own NIC here. The card number and readable name are checked against your profile. A wrong document or another citizen's NIC will be rejected. Other supporting documents may be uploaded now or later.","checklistNote":"Your own NIC is required to continue. Other documents are optional and may be uploaded if the GN officer requests them."},
+  "meeting": {"title":"Request to Meet GN Officer","description":"Ask your assigned GN officer for a meeting. No service or documents are needed.","reason":"Reason for meeting","send":"Send request","myRequests":"My meeting requests","none":"No meeting requests yet.","officer":"GN Officer","note":"Officer note","book":"Book Appointment","date":"Date","checkAgain":"Check again","loading":"Loading slots…","noSlots":"No available slots yet","confirmBooking":"Confirm appointment","close":"Close","confirmed":"Confirmed appointment","myAppointments":"My Appointments","loadError":"Could not load meeting requests.","slotTaken":"This slot was taken. Please choose another.","accept":"Accept","decline":"Decline","nic":"NIC","phone":"Phone","address":"Address","status":{"pending":"Pending","accepted":"Accepted","declined":"Declined","booked":"Booked"}},
+  "common": {
+    "appName": "GovPortal LK",
+    "portalTag": "CIVIC SENTINEL GATEWAY",
+    "systemLive": "SYSTEM LIVE",
+    "systemOnline": "System Online",
+    "notifications": "Notifications",
+    "signOut": "Sign Out",
+    "user": "User",
+    "role": { "citizen": "Citizen", "gn": "GN Officer", "admin": "Admin" },
+    "portalBadge": { "citizen": "CITIZEN PORTAL", "gn": "OFFICER PORTAL", "admin": "ADMIN PORTAL" },
+    "footerCopyright": "© 2024 DEMOCRATIC SOCIALIST REPUBLIC OF SRI LANKA",
+    "footerInfoLine": "INFORMATION: 1919",
+    "back": "← Back",
+    "continueArrow": "Continue →",
+    "language": { "en": "English", "si": "සිංහල", "ta": "தமிழ்" },
+    "languageSwitcherLabel": "Language"
+  },
+  "nav": {
+    "citizen": {
+      "dashboard": "Dashboard",
+      "applications": "My Applications",
+      "requests": "My Requests",
+      "appointments": "Appointments",
+      "documents": "Documents",
+      "queue": "Queue Status",
+      "profile": "My Profile"
+    }
+  },
+  "login": {
+    "roles": {
+      "citizen": { "label": "Citizen", "sub": "SERVICES & TAXES" },
+      "gn": { "label": "Officer", "sub": "SERVICE FULFILLMENT" },
+      "admin": { "label": "Admin", "sub": "SYSTEM OVERSIGHT" }
+    },
+    "errorMissingFields": "Please enter your email and password.",
+    "errorInvalidCredentials": "Invalid credentials. Please try again.",
+    "errorServerUnreachable": "Can't reach the server. Please check your connection and try again.",
+    "headlineLine1": "CIVIC",
+    "headlineLine2": "SENTINEL",
+    "headlineEm": "Gateway",
+    "taglineLine1": "Secure, sovereign access to state services.",
+    "taglineLine2": "Modern infrastructure for the Democratic Socialist Republic of Sri Lanka.",
+    "features": { "security": "BIOMETRIC GRADE SECURITY", "archive": "HERITAGE ARCHIVE ACCESS" },
+    "cardSub": "Choose your credentials level to proceed.",
+    "emailPlaceholder": "Email address",
+    "passwordPlaceholder": "Password",
+    "authenticating": "AUTHENTICATING…",
+    "submit": "INITIALIZE AUTH →",
+    "forgotPassword": "FORGOT PASSWORD?",
+    "requestAccess": "REQUEST ACCESS",
+    "issuedByAdmin": "{{role}} accounts are issued by your system administrator"
+  },
+  "register": {
+    "steps": { "personal": "Personal Info", "address": "Address & Division", "account": "Account Setup", "confirm": "Confirm" },
+    "alreadyRegistered": "Already registered?",
+    "signIn": "Sign In",
+    "infoTitleLine1": "NEW CITIZEN",
+    "infoTitleEm": "Enrollment",
+    "infoSub": "Register for secure access to Grama Niladhari services online.",
+    "stepOf": "STEP {{current}} OF {{total}}",
+    "errors": {
+      "fullName": "Full name is required.",
+      "nic": "Valid NIC number required.",
+      "phone": "Phone number is required.",
+      "phoneFormat": "Enter a 10-digit mobile number using digits only.",
+      "address": "Address is required.",
+      "division": "Divisional Secretariat is required.",
+      "gnDivision": "Grama Niladhari Division is required.",
+      "email": "Valid email is required.",
+      "passwordLength": "Password must be at least 8 characters.",
+      "passwordMismatch": "Passwords do not match.",
+      "submitFailed": "Registration failed. Please try again."
+    },
+    "fields": {
+      "fullName": "Full Name (as per NIC)",
+      "nic": "NIC Number",
+      "phone": "Mobile Number",
+      "address": "Full Address",
+      "province": "Province",
+      "gnDivision": "Grama Niladhari Division",
+      "email": "Email Address",
+      "password": "Password",
+      "confirmPassword": "Confirm Password"
+    },
+    "placeholders": {
+      "fullName": "e.g. Kamal Sandun Perera",
+      "nic": "e.g. 199012345678 or 901234567V",
+      "phone": "0771234567",
+      "address": "No. 12, Main Street, Colombo 10",
+      "email": "kamal@email.com",
+      "password": "Create a strong password",
+      "confirmPassword": "Repeat your password"
+    },
+    "passwordHint": "Minimum 8 characters",
+    "provinces": {
+      "select": "Select Province",
+      "western": "Western Province",
+      "central": "Central Province",
+      "southern": "Southern Province",
+      "northern": "Northern Province",
+      "eastern": "Eastern Province",
+      "nwp": "North Western Province",
+      "ncp": "North Central Province",
+      "uva": "Uva Province",
+      "sabaragamuwa": "Sabaragamuwa Province"
+    },
+    "gnDivision": {
+      "select": "Select GN Division",
+      "fallback": "Colombo GN Division 001",
+      "searchPlaceholder": "Type your GN division name…",
+      "hint": "Tip: choosing a province first narrows the search.",
+      "noResults": "No GN division matched your search.",
+      "searching": "Searching GN divisions…",
+      "error": "Couldn't load GN divisions. Please check your connection and try again.",
+      "minChars": "Type at least 2 characters to search."
+    },
+    "reviewIntro": "Please review your details before submitting.",
+    "reviewLabels": {
+      "fullName": "Full Name",
+      "nic": "NIC Number",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "division": "Division"
+    },
+    "otpNotice": "📱 An OTP will be sent to <bold>{{phone}}</bold> to verify your mobile number.",
+    "submitting": "Submitting…",
+    "submit": "SUBMIT & VERIFY →"
+  },
+  "otp": {
+    "title": "VERIFY YOUR IDENTITY",
+    "subTotp": "Enter the 6-digit code from your <bold>authenticator app</bold>",
+    "subSms": "A 6-digit code has been sent to <bold>{{phone}}</bold>",
+    "phoneFallback": "+94 7X XXX XXXX",
+    "devCodeNotice": "Use this verification code for now: <bold>{{code}}</bold>",
+    "resendIn": "Resend code in <bold>{{mm}}:{{ss}}</bold>",
+    "resendNow": "Resend Code →",
+    "errorIncomplete": "Please enter the complete 6-digit code.",
+    "errorInvalid": "Invalid or expired OTP. Please try again.",
+    "verifying": "VERIFYING…",
+    "submit": "VERIFY CODE →",
+    "goBack": "Go Back"
+  },
+  "regSuccess": {
+    "subtitle": "CIVIC SENTINEL GATEWAY",
+    "titleLine1": "REGISTRATION",
+    "titleEm": "Successful",
+    "descLine1": "Your citizen profile has been created and verified.",
+    "descLine2": "Welcome to the national services portal.",
+    "badges": {
+      "identity": "Identity Verified",
+      "mobile": "Mobile Confirmed",
+      "profile": "Profile Created",
+      "access": "Access Granted"
+    },
+    "infoCardHead": "CITIZEN PROFILE DETAILS",
+    "labels": {
+      "nic": "NIC Number",
+      "refId": "Reference ID",
+      "registeredOn": "Registered On",
+      "accessLevel": "Access Level"
+    },
+    "accessLevelValue": "Citizen — Services & Taxes",
+    "goToDashboard": "GO TO CITIZEN DASHBOARD →",
+    "downloadReceipt": "DOWNLOAD REGISTRATION RECEIPT"
+  },
+  "apply": {
+    "services": {
+      "residence": "Certificate of Residence",
+      "character": "Character Certificate",
+      "income": "Income Certificate",
+      "land": "Land Ownership Confirmation",
+      "family": "Family Registration",
+      "business": "Business Permit"
+    },
+    "breadcrumbDashboard": "Dashboard",
+    "info": {
+      "fee": "Fee",
+      "processing": "Processing",
+      "status": "Status",
+      "available": "Available",
+      "workingDays": "{{count}} working days"
+    },
+    "requiredDocuments":"SERVICE DOCUMENTS",
+    "noDocumentsListed": "No documents are listed for this service.",
+    "steps": {
+      "info": "Service Info",
+      "upload": "Upload Documents",
+      "appointment": "Book Appointment",
+      "confirm": "Confirm & Submit"
+    },
+    "step0": {
+      "title": "Service Information",
+      "desc": "You are applying for <0>{{label}}</0>. Your GN officer will review the application.",
+      "purposeLabel": "Purpose of Application",
+      "purposeOptions": {
+        "placeholder": "Select purpose…",
+        "bank_account": "Bank Account Opening",
+        "visa_application": "Visa Application",
+        "employment": "Employment Verification",
+        "school_admission": "School Admission",
+        "government_service": "Government Service",
+        "other": "Other"
+      },
+      "readyAlert": "📋 Check the document list for this service before proceeding."
+    },
+    "step1": {
+      "title": "Upload Documents",
+      "desc": "Upload clear scans or photos. Files that cannot be confirmed automatically will be sent for GN officer review.",
+      "readinessBadge": "{{band}} · {{pct}}% ready",
+      "readinessBand": {
+        "Ready": "Ready",
+        "Almost Ready": "Almost Ready",
+        "Incomplete": "Incomplete"
+      },
+      "statusValidating": "🔍 AI Validating…",
+      "statusValidated": "✓ Validated",
+      "statusManualReview": "Uploaded · GN review required",
+      "statusWrongType": "✗ Wrong document type — replace this file",
+      "statusFailed": "✗ Upload failed — retry",
+      "photoSlot": "Photo {{number}} of 2",
+      "uploadHint": "Click to upload or drag & drop",
+      "uploadFormats": "JPG, PNG, PDF — max 5MB",
+      "requiredWarning": "Required: {{list}}"
+    },
+    "step2": {
+      "title": "Book Appointment",
+      "desc": "Select a convenient date and time slot to visit the Grama Niladhari office for document verification and collection.",
+      "noGnOfficer": "Your account isn't linked to a Grama Niladhari officer, so we can't show appointment slots. Please contact support.",
+      "selectDate": "SELECT A DATE",
+      "recommended": "✨ RECOMMENDED: {{slot}}",
+      "useThisSlot": "Use this slot",
+      "selectTimeSlot": "SELECT A TIME SLOT",
+      "loadingSlots": "Loading slots…",
+      "noSlots": "No available slots on this date. Please try another date above."
+    },
+    "step3": {
+      "title": "Confirm Submission",
+      "desc": "Review your application details before submitting.",
+      "summary": {
+        "service": "Service",
+        "purpose": "Purpose",
+        "documents": "Documents",
+        "documentsValue": "{{done}}/{{total}} uploaded",
+        "readiness": "Readiness",
+        "appointment": "Appointment",
+        "appointmentNotSelected": "Not selected",
+        "fee": "Fee",
+        "empty": "—"
+      },
+      "declaration": "I declare that all information provided is true and accurate. I understand that providing false information is a punishable offence under Sri Lankan law."
+    },
+    "nav": {
+      "back": "← Back",
+      "continue": "Continue →",
+      "submitting": "Submitting…",
+      "submit": "SUBMIT APPLICATION →"
+    },
+    "errors": {
+      "profileLoading": "Please wait a moment while we load your profile, then try again.",
+      "startFailed": "Could not start your application. Please try again.",
+      "noGnLinked": "Your account is not linked to a Grama Niladhari officer, so an appointment cannot be booked. Please contact support before submitting.",
+      "selectSlotFirst": "Please go back and select an appointment time slot before submitting.",
+      "missingDocs": "Please upload the required document(s): {{list}}.",
+      "submitFailed": "Submission failed. Please try again.",
+      "selectSlotToContinue": "Please select a time slot to continue."
+    }
+  },
+  "chat": {
+    "widgetTitle": "GovPortal Assistant",
+    "greeting": "Hi! I'm the GovPortal LK assistant. Ask me about services, document requirements, or the status of your appointments and applications.",
+    "placeholder": "Type your question…",
+    "send": "Send",
+    "unavailable": "The assistant is temporarily unavailable. Please try again shortly."
+  }
+}

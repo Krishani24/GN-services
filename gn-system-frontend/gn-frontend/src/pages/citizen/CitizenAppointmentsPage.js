@@ -153,7 +153,7 @@ export default function CitizenAppointmentsPage() {
                       <td><span className="badge" style={{ background: `${STATUS_COLORS[a.status]}20`, color: STATUS_COLORS[a.status] }}>{a.status}</span></td>
                       <td>
                         <div style={{ display: 'flex', gap: 8 }}>
-                          {a.qrCode && <button className="btn btn-outline btn-sm" onClick={() => setQrModal(a)}>QR Code</button>}
+                          {a.qrCode && a.status === 'confirmed' && <button className="btn btn-outline btn-sm" onClick={() => setQrModal(a)}>QR Code</button>}
                           {a.status === 'confirmed' && (
                             <Link to="/citizen/queue" className="btn btn-outline btn-sm">Queue</Link>
                           )}
@@ -212,6 +212,11 @@ export default function CitizenAppointmentsPage() {
             <div style={{ fontWeight: 800, fontSize: 18, color: '#0d2348', marginBottom: 4 }}>Appointment QR Code</div>
             <div style={{ fontSize: 12, color: '#75777f', marginBottom: 16 }}>Show this at the GN office to check in.</div>
             <img src={qrModal.qrCode} alt="Appointment QR" style={{ width: '100%', borderRadius: 8, border: '1px solid #dee8ff' }} />
+            {qrModal.qrToken && <div style={{ marginTop: 12, overflowWrap: 'anywhere', fontSize: 12 }}>
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>Code for manual check-in</div>
+              <code>{qrModal.qrToken}</code>
+              <button className="btn btn-outline btn-sm" style={{ marginLeft: 8 }} onClick={() => navigator.clipboard?.writeText(qrModal.qrToken)}>Copy</button>
+            </div>}
             <button className="btn btn-outline btn-full" style={{ marginTop: 16 }} onClick={() => setQrModal(null)}>Close</button>
           </div>
         </div>

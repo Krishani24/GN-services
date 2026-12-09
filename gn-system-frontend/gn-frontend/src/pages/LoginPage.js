@@ -1,27 +1,29 @@
 // ── src/pages/LoginPage.js ───────────────────────────────────────────────────
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
-
-const ROLES = [
-  { key: 'citizen', label: 'Citizen',  sub: 'SERVICES & TAXES',      icon: '👤' },
-  { key: 'gn',      label: 'Officer',  sub: 'SERVICE FULFILLMENT',    icon: '🏅' },
-  { key: 'admin',   label: 'Admin',    sub: 'SYSTEM OVERSIGHT',       icon: '🛡️' },
-];
+import LanguageSwitcher from '../components/LanguageSwitcher';
 
 export default function LoginPage() {
+  const { t } = useTranslation();
+  const ROLES = [
+    { key: 'citizen', label: t('login.roles.citizen.label'), sub: t('login.roles.citizen.sub'), icon: '👤' },
+    { key: 'gn',      label: t('login.roles.gn.label'),      sub: t('login.roles.gn.sub'),      icon: '🏅' },
+    { key: 'admin',   label: t('login.roles.admin.label'),   sub: t('login.roles.admin.sub'),   icon: '🛡️' },
+  ];
   const [selectedRole, setSelectedRole] = useState('citizen');
   const [email,    setEmail]    = useState('');
   const [password, setPassword] = useState('');
   const [error,    setError]    = useState('');
   const [loading,  setLoading]  = useState(false);
 
-  const { login } = useAuth();
+  const { login, resendOtp } = useAuth();
   const navigate  = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) return setError('Please enter your email and password.');
+    if (!email || !password) return setError(t('login.errorMissingFields'));
     setLoading(true); setError('');
     try {
       const result = await login(email, password);
@@ -32,7 +34,22 @@ export default function LoginPage() {
                  : '/admin/dashboard';
       navigate(dest);
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid credentials. Please try again.');
+      if (!err.response) {
+        setError(t('login.errorServerUnreachable'));
+      } else if (err.response.status === 403) {
+        // Password was correct but the account was never (re-)verified —
+        // the password itself isn't the problem, so send a fresh code
+        // instead of leaving the citizen stuck on this screen.
+        try {
+          await resendOtp(email);
+          navigate('/verify-otp');
+          return;
+        } catch {
+          setError(err.response?.data?.message || t('login.errorInvalidCredentials'));
+        }
+      } else {
+        setError(err.response?.data?.message || t('login.errorInvalidCredentials'));
+      }
     } finally { setLoading(false); }
   };
 
@@ -46,20 +63,20 @@ export default function LoginPage() {
         {/* Logo */}
         <div style={styles.logo}>
           <div style={styles.logoIcon}>🏛️</div>
-          <span style={styles.logoText}>GovPortal LK</span>
+          <span style={styles.logoText}>{t('common.appName')}</span>
         </div>
 
         <h1 style={styles.headline}>
-          CIVIC<br />SENTINEL<br />
-          <em style={{ color: '#fe7033', fontStyle: 'italic' }}>Gateway</em>
+          {t('login.headlineLine1')}<br />{t('login.headlineLine2')}<br />
+          <em style={{ color: '#fe7033', fontStyle: 'italic' }}>{t('login.headlineEm')}</em>
         </h1>
         <p style={styles.tagline}>
-          Secure, sovereign access to state services.<br />
-          Modern infrastructure for the Democratic Socialist Republic of Sri Lanka.
+          {t('login.taglineLine1')}<br />
+          {t('login.taglineLine2')}
         </p>
 
         <div style={styles.featureList}>
-          {['BIOMETRIC GRADE SECURITY', 'HERITAGE ARCHIVE ACCESS'].map(f => (
+          {[t('login.features.security'), t('login.features.archive')].map(f => (
             <div key={f} style={styles.featureItem}>
               <span style={styles.featureDot}>◆</span>
               <span style={styles.featureLabel}>{f}</span>
@@ -71,7 +88,7 @@ export default function LoginPage() {
       {/* Right Panel */}
       <div style={styles.rightPanel}>
         <div style={styles.card}>
-          <p style={styles.cardSub}>Choose your credentials level to proceed.</p>
+          <p style={styles.cardSub}>{t('login.cardSub')}</p>
 
           {/* Role selector */}
           <div style={styles.roleGroup}>
@@ -96,7 +113,7 @@ export default function LoginPage() {
               <input
                 className="input"
                 type="email"
-                placeholder="Email address"
+                placeholder={t('login.emailPlaceholder')}
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 autoComplete="email"
@@ -106,7 +123,7 @@ export default function LoginPage() {
               <input
                 className="input"
                 type="password"
-                placeholder="Password"
+                placeholder={t('login.passwordPlaceholder')}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 autoComplete="current-password"
@@ -121,17 +138,17 @@ export default function LoginPage() {
               disabled={loading}
               style={{ letterSpacing: '0.12em', justifyContent: 'center' }}
             >
-              {loading ? <><span className="spinner" /> AUTHENTICATING…</> : 'INITIALIZE AUTH →'}
+              {loading ? <><span className="spinner" /> {t('login.authenticating')}</> : t('login.submit')}
             </button>
           </form>
 
           <div style={styles.cardFooter}>
-            <span style={styles.cardFooterLink}>FORGOT PASSWORD?</span>
+            <span style={styles.cardFooterLink}>{t('login.forgotPassword')}</span>
             {selectedRole === 'citizen' ? (
-              <Link to="/register" style={styles.cardFooterOrange}>REQUEST ACCESS</Link>
+              <Link to="/register" style={styles.cardFooterOrange}>{t('login.requestAccess')}</Link>
             ) : (
               <span style={{ ...styles.cardFooterLink, textAlign: 'right', maxWidth: 180 }}>
-                {selectedRole === 'gn' ? 'Officer' : 'Admin'} accounts are issued by your system administrator
+                {t('login.issuedByAdmin', { role: selectedRole === 'gn' ? t('login.roles.gn.label') : t('login.roles.admin.label') })}
               </span>
             )}
           </div>
@@ -140,15 +157,11 @@ export default function LoginPage() {
 
       {/* Bottom footer */}
       <div style={styles.footer}>
-        <div style={{ display: 'flex', gap: 20 }}>
-          {['ENGLISH', 'සිංහල', 'தமிழ்'].map((l, i) => (
-            <span key={l} style={{ ...styles.footerLang, ...(i === 0 ? styles.footerLangActive : {}) }}>{l}</span>
-          ))}
-        </div>
+        <LanguageSwitcher variant="dark" />
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={styles.footerCopy}>© 2024 DEMOCRATIC SOCIALIST REPUBLIC OF SRI LANKA</span>
+          <span style={styles.footerCopy}>{t('common.footerCopyright')}</span>
           <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22c55e', display:'inline-block' }} />
-          <span style={styles.footerCopy}>INFORMATION: 1919</span>
+          <span style={styles.footerCopy}>{t('common.footerInfoLine')}</span>
         </div>
       </div>
     </div>

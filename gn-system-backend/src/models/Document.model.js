@@ -24,8 +24,22 @@ const documentSchema = new mongoose.Schema(
         fileUrl: { type: String },
         fileName: { type: String },
         mimeType: { type: String },
+        slotIndex: { type: Number },
+        fileHash: { type: String, select: false },
+        encryption: {
+          algorithm: { type: String, enum: ["aes-256-gcm"] },
+          nonce: { type: String },
+          authenticationTag: { type: String },
+          keyVersion: { type: String },
+          migrationSourcePath: { type: String },
+        },
         aiValidation: {
           isValid: { type: Boolean },
+          documentTypeMatch: { type: Boolean },
+          summary: { type: String },
+          duplicateMatch: { type: Boolean },
+          duplicateCheckStatus: { type: String, enum: ["checked", "unchecked", "not_applicable"] },
+          uncheckedHistoricalUploads: { type: Number },
           confidence: { type: Number },
           issues: [String],
           checkedAt: { type: Date },
@@ -37,6 +51,28 @@ const documentSchema = new mongoose.Schema(
           default: "unchecked",
         },
         authenticityReasons: [String],
+        // Feature 2 (per-document rejection): set when a GN officer rejects
+        // this specific uploaded file; cleared on resubmission.
+        rejectionReason: { type: String },
+        // Advisory-only OCR document-type + name-match check (never used to
+        // block/reject a submission) — see services/ocrVerification.service.js
+        documentVerification: {
+          expectedType: { type: String, enum: ["nic", "birth_certificate", "other"] },
+          detectedType: { type: String },
+          typeMatch: { type: Boolean },
+          extractedIdNumber: { type: String },
+          nameMatch: {
+            score: { type: Number },
+            flag: { type: String, enum: ["match", "partial", "mismatch"] },
+            source: { type: String, enum: ["label", "fallback"] },
+          },
+          status: {
+            type: String,
+            enum: ["checked", "unchecked"],
+            default: "unchecked",
+          },
+          checkedAt: { type: Date },
+        },
       },
     ],
     // Dynamic checklist result
@@ -49,10 +85,11 @@ const documentSchema = new mongoose.Schema(
     ],
     status: {
       type: String,
-      enum: ["draft", "submitted", "under_review", "approved", "rejected"],
+      enum: ["draft", "submitted", "under_review", "approved", "rejected", "withdrawn"],
       default: "draft",
     },
     rejectionReason: { type: String },
+    deletedByCitizenAt: { type: Date, default: null },
     approvedAt: { type: Date },
     // Issued certificate metadata (generated once the document is approved)
     certificate: {
@@ -68,5 +105,11 @@ const documentSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// getGNDocuments / getCitizenDocuments filter by one of these and sort by
+// createdAt — without an index both become full collection scans as the
+// number of applications grows.
+documentSchema.index({ gnId: 1, createdAt: -1 });
+documentSchema.index({ citizenId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Document", documentSchema);

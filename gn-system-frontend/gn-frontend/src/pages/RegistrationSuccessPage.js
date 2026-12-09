@@ -1,8 +1,11 @@
 // ── src/pages/RegistrationSuccessPage.js ────────────────────────────────────
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 
 export default function RegistrationSuccessPage() {
+  const { t } = useTranslation();
   const [show, setShow] = useState(false);
   const navigate = useNavigate();
 
@@ -45,7 +48,7 @@ export default function RegistrationSuccessPage() {
       {/* Logo */}
       <div style={s.logoBar}>
         <div style={s.logoIcon}>🏛️</div>
-        <span style={s.logoText}>GovPortal LK</span>
+        <span style={s.logoText}>{t('common.appName')}</span>
       </div>
 
       {/* Card */}
@@ -62,23 +65,23 @@ export default function RegistrationSuccessPage() {
             </div>
           </div>
 
-          <p className="s1" style={s.subtitle}>CIVIC SENTINEL GATEWAY</p>
+          <p className="s1" style={s.subtitle}>{t('regSuccess.subtitle')}</p>
           <h1 className="s2" style={s.title}>
-            REGISTRATION<br/>
-            <em style={{color:'#fe7033', fontStyle:'italic'}}>Successful</em>
+            {t('regSuccess.titleLine1')}<br/>
+            <em style={{color:'#fe7033', fontStyle:'italic'}}>{t('regSuccess.titleEm')}</em>
           </h1>
           <p className="s3" style={s.desc}>
-            Your citizen profile has been created and verified.<br/>
-            Welcome to the national services portal.
+            {t('regSuccess.descLine1')}<br/>
+            {t('regSuccess.descLine2')}
           </p>
 
           {/* Step badges */}
           <div className="s4" style={s.badges}>
             {[
-              ['🛡️','Identity Verified'],
-              ['📱','Mobile Confirmed'],
-              ['👤','Profile Created'],
-              ['🔓','Access Granted'],
+              ['🛡️', t('regSuccess.badges.identity')],
+              ['📱', t('regSuccess.badges.mobile')],
+              ['👤', t('regSuccess.badges.profile')],
+              ['🔓', t('regSuccess.badges.access')],
             ].map(([icon,label]) => (
               <div key={label} style={s.badge}>
                 <span style={{fontSize:16}}>{icon}</span>
@@ -93,16 +96,16 @@ export default function RegistrationSuccessPage() {
 
           {/* Info card */}
           <div className="s5" style={s.infoCard}>
-            <div style={s.infoCardHead}>CITIZEN PROFILE DETAILS</div>
+            <div style={s.infoCardHead}>{t('regSuccess.infoCardHead')}</div>
             {[
-              ['NIC Number',    localStorage.getItem('nic') || '199XXXXXXXXX'],
-              ['Reference ID',  refId],
-              ['Registered On', today],
-              ['Access Level',  'Citizen — Services & Taxes'],
-            ].map(([k,v])=>(
-              <div key={k} style={s.infoRow}>
+              ['nic',          t('regSuccess.labels.nic'),          localStorage.getItem('nic') || '199XXXXXXXXX'],
+              ['refId',        t('regSuccess.labels.refId'),        refId],
+              ['registeredOn', t('regSuccess.labels.registeredOn'), today],
+              ['accessLevel',  t('regSuccess.labels.accessLevel'),  t('regSuccess.accessLevelValue')],
+            ].map(([id,k,v])=>(
+              <div key={id} style={s.infoRow}>
                 <span style={s.infoKey}>{k}</span>
-                <span style={{...s.infoVal, color: k==='Reference ID' ? '#fe7033':'#111c2c'}}>{v}</span>
+                <span style={{...s.infoVal, color: id==='refId' ? '#fe7033':'#111c2c'}}>{v}</span>
               </div>
             ))}
           </div>
@@ -114,28 +117,24 @@ export default function RegistrationSuccessPage() {
               style={{justifyContent:'center', letterSpacing:'0.1em'}}
               onClick={() => navigate('/citizen/dashboard')}
             >
-              GO TO CITIZEN DASHBOARD →
+              {t('regSuccess.goToDashboard')}
             </button>
             <button
               className="btn btn-outline btn-full"
               style={{justifyContent:'center', letterSpacing:'0.08em', borderColor:'rgba(255,255,255,0.2)', color:'rgba(255,255,255,0.6)'}}
             >
-              DOWNLOAD REGISTRATION RECEIPT
+              {t('regSuccess.downloadReceipt')}
             </button>
           </div>
         </div>
       </div>
 
       <div style={s.footer}>
-        <div style={{display:'flex',gap:20}}>
-          {['ENGLISH','සිංහල','தமிழ்'].map((l,i)=>(
-            <span key={l} style={{color:i===0?'#fff':'#475569', fontSize:11, fontWeight:700, letterSpacing:'0.08em', cursor:'pointer', borderBottom:i===0?'2px solid #fe7033':'none', paddingBottom:2}}>{l}</span>
-          ))}
-        </div>
+        <LanguageSwitcher variant="dark" />
         <div style={{display:'flex', alignItems:'center', gap:12}}>
-          <span style={{color:'#334155',fontSize:10,letterSpacing:'0.1em'}}>© 2024 DEMOCRATIC SOCIALIST REPUBLIC OF SRI LANKA</span>
+          <span style={{color:'#334155',fontSize:10,letterSpacing:'0.1em'}}>{t('common.footerCopyright')}</span>
           <span style={{width:6,height:6,borderRadius:'50%',background:'#22c55e',display:'inline-block'}}/>
-          <span style={{color:'#475569',fontSize:10,letterSpacing:'0.1em'}}>INFORMATION: 1919</span>
+          <span style={{color:'#475569',fontSize:10,letterSpacing:'0.1em'}}>{t('common.footerInfoLine')}</span>
         </div>
       </div>
     </div>

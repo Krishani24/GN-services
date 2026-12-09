@@ -5,8 +5,10 @@ const cors = require("cors");
 const helmet = require("helmet");
 const mongoose = require("mongoose");
 const rateLimit = require("express-rate-limit");
+const swaggerUi = require("swagger-ui-express");
 require("dotenv").config();
 
+const swaggerSpec = require("./config/swagger");
 const { connectDB } = require("./config/db");
 const { initSocket } = require("./sockets/socketManager");
 const User = require("./models/User.model");
@@ -15,14 +17,19 @@ const GN = require("./models/GN.model");
 // Routes
 const authRoutes = require("./routes/auth.routes");
 const gnRoutes = require("./routes/gn.routes");
+const gnDivisionRoutes = require("./routes/gnDivision.routes");
 const citizenRoutes = require("./routes/citizen.routes");
 const appointmentRoutes = require("./routes/appointment.routes");
+const meetingRequestRoutes = require("./routes/meetingRequest.routes");
 const documentRoutes = require("./routes/document.routes");
 const queueRoutes = require("./routes/queue.routes");
 const broadcastRoutes = require("./routes/broadcast.routes");
 const qrRoutes = require("./routes/qr.routes");
 const adminRoutes = require("./routes/admin.routes");
 const chatbotRoutes = require("./routes/chatbot.routes");
+const notificationRoutes = require("./routes/notification.routes");
+const serviceRequestRoutes = require("./routes/serviceRequest.routes");
+const serviceCatalogRoutes = require("./routes/serviceCatalog.routes");
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -60,7 +67,7 @@ app.use(express.urlencoded({ extended: true }));
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: process.env.NODE_ENV === "production" ? 100 : 2000,
   message: "Too many requests from this IP, please try again later.",
 });
 app.use("/api/", limiter);
@@ -74,14 +81,23 @@ app.use((req, res, next) => {
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/gn", gnRoutes);
+app.use("/api/gn-divisions", gnDivisionRoutes);
 app.use("/api/citizen", citizenRoutes);
 app.use("/api/appointments", appointmentRoutes);
+app.use("/api/meeting-requests", meetingRequestRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/queue", queueRoutes);
 app.use("/api/broadcast", broadcastRoutes);
 app.use("/api/qr", qrRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/chatbot", chatbotRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/requests", serviceRequestRoutes);
+app.use("/api/services", serviceCatalogRoutes);
+
+// API documentation (Swagger/OpenAPI)
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.get("/api-docs.json", (req, res) => res.json(swaggerSpec));
 
 // Health check
 app.get("/api/health", (req, res) => res.json({ status: "OK" }));

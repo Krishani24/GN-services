@@ -81,3 +81,9 @@ keys/
 
 # React specific
 .eslintcache
+# Local diagnostics and private scratch files
+gn-system-backend/memory-mongo-uri.tmp.txt
+gn-system-backend/start-memory-mongo.tmp.js
+gn-system-backend/start-test-server.js
+gn-system-backend/verify_mem_server.js
+gn-system-backend/scripts/checkEmailJsDelivery.cjs

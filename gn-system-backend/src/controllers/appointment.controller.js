@@ -1,11 +1,14 @@
 const Appointment = require("../models/Appointment.model");
 const Citizen = require("../models/Citizen.model");
 const GN = require("../models/GN.model");
+const Document = require("../models/Document.model");
 const { v4: uuidv4 } = require("uuid");
 const QRCode = require("qrcode");
 const { sendNotificationEmail } = require("../utils/email");
 const { logAudit } = require("../utils/auditLog");
 const { recommendSlots } = require("../utils/recommendSlot");
+const { hasVerifiedNic, hasForeignNicUpload } = require("../utils/applicationReview");
+const { ensureApplicantNicChecklist, applicantNicIssue } = require("../utils/applicantNic");
 
 const ALL_SLOTS = [
   "08:30 - 09:00", "09:00 - 09:30", "09:30 - 10:00",
@@ -35,7 +38,7 @@ const getGnEmail = async (gnId) => {
 // Citizen: Book an appointment
 exports.bookAppointment = async (req, res) => {
   try {
-    const { gnId, documentType, appointmentDate, timeSlot } = req.body;
+    const { documentType, appointmentDate, timeSlot } = req.body;
 
     const citizen = await Citizen.findOne({ userId: req.user._id });
     if (!citizen) {
@@ -44,7 +47,33 @@ exports.bookAppointment = async (req, res) => {
         .json({ success: false, message: "Citizen profile not found" });
     }
 
-    // Check for slot conflicts
+    // A booking must correspond to a document application the citizen has
+    // actually submitted for review. Supporting uploads may arrive later,
+    // but a client cannot book without an application.
+    const submittedDocument = await Document.findOne({
+      citizenId: citizen._id,
+      documentType,
+      status: { $nin: ["draft", "withdrawn"] },
+      deletedByCitizenAt: null,
+    }).sort("-createdAt");
+    if (!submittedDocument) {
+      return res.status(400).json({
+        success: false,
+        message: "Please submit your document application for this service before booking an appointment.",
+      });
+    }
+    ensureApplicantNicChecklist(submittedDocument);
+    const nicIssue = applicantNicIssue(submittedDocument, citizen);
+    if (nicIssue) return res.status(409).json({ success: false, message: nicIssue });
+    // The submitted document's officer was derived from the citizen's actual
+    // GNDivision assignment at creation time. Ignore any stale or conflicting
+    // officer ID supplied by the browser and keep the appointment linked to
+    // the same officer as its application.
+    const gnId = submittedDocument.gnId;
+
+    // Fast-path check for a clear error message; the unique partial index
+    // on Appointment (gnId + appointmentDate + timeSlot, slotActive: true)
+    // is the actual race-proof guard against double-booking below.
     const conflict = await Appointment.findOne({
       gnId,
       appointmentDate: new Date(appointmentDate),
@@ -67,16 +96,29 @@ exports.bookAppointment = async (req, res) => {
       width: 300,
     });
 
-    const appointment = await Appointment.create({
-      citizenId: citizen._id,
-      gnId,
-      documentType,
-      appointmentDate: new Date(appointmentDate),
-      timeSlot,
-      qrToken,
-      qrCode,
-      status: "confirmed",
-    });
+    let appointment;
+    try {
+      appointment = await Appointment.create({
+        citizenId: citizen._id,
+        documentId: submittedDocument._id,
+        gnId,
+        documentType,
+        appointmentDate: new Date(appointmentDate),
+        timeSlot,
+        qrToken,
+        qrCode,
+        status: "pending",
+        slotActive: true,
+      });
+    } catch (createErr) {
+      if (createErr.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: "This time slot is already booked. Please choose another.",
+        });
+      }
+      throw createErr;
+    }
 
     // Notify GN via socket
     req.io.to(`gn_${gnId}`).emit("appointment:new", {
@@ -89,20 +131,20 @@ exports.bookAppointment = async (req, res) => {
 
     const gn = await GN.findById(gnId).populate("userId", "email");
 
-    // Email confirmation to the citizen and a heads-up to the officer.
+    // Tell the citizen that the officer must review this request.
     // Fire-and-forget: notification failures never block the booking.
     if (citizenWantsEmail(citizen)) {
       sendNotificationEmail({
         toEmail: req.user.email,
         toName: citizen.fullName,
-        subject: "Appointment Confirmed — GN Smart Services",
+        subject: "Appointment Request Received — GN Smart Services",
         message:
-          `Your appointment has been booked successfully.\n\n` +
+          `Your appointment request has been received and is awaiting GN officer approval.\n\n` +
           `Service: ${formatDoc(documentType)}\n` +
           `Officer: ${gn?.name || "—"} (${gn?.divisionName || "—"})\n` +
           `Date: ${formatDate(appointmentDate)}\n` +
           `Time slot: ${timeSlot}\n\n` +
-          `Please bring the required original documents and show your QR code at the office.`,
+          `You will receive an update when the GN officer approves or rejects this request.`,
         type: "appointment_booked",
         recipientUser: req.user._id,
         relatedType: "Appointment",
@@ -113,9 +155,9 @@ exports.bookAppointment = async (req, res) => {
       sendNotificationEmail({
         toEmail: gn.userId.email,
         toName: gn.name,
-        subject: "New Appointment Booked",
+        subject: "New Appointment Request",
         message:
-          `${citizen.fullName} booked an appointment for ${formatDoc(documentType)} ` +
+          `${citizen.fullName} requested an appointment for ${formatDoc(documentType)} ` +
           `on ${formatDate(appointmentDate)} at ${timeSlot}.`,
         type: "appointment_booked",
         recipientUser: gn.userId._id,
@@ -134,7 +176,7 @@ exports.bookAppointment = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: "Appointment booked successfully",
+      message: "Appointment request submitted for GN officer review",
       data: { appointment, qrCode },
     });
   } catch (err) {
@@ -159,26 +201,36 @@ exports.getMyAppointments = async (req, res) => {
   }
 };
 
-// GN: Get appointments for a date
+// GN: Get appointments by status and/or date. Pending requests may span dates.
 exports.getGNAppointments = async (req, res) => {
   try {
-    const { date } = req.query;
+    const { date, status } = req.query;
     const gn = await GN.findOne({ userId: req.user._id });
     if (!gn) {
       return res.status(404).json({ success: false, message: "GN profile not found" });
     }
 
-    const start = new Date(date);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(date);
-    end.setHours(23, 59, 59, 999);
+    const filter = { gnId: gn._id };
+    if (status) {
+      if (!["pending", "confirmed", "in_progress", "completed", "cancelled"].includes(status)) {
+        return res.status(400).json({ success: false, message: "Invalid appointment status" });
+      }
+      filter.status = status;
+    }
+    if (date) {
+      const start = new Date(date);
+      if (Number.isNaN(start.getTime())) {
+        return res.status(400).json({ success: false, message: "Invalid appointment date" });
+      }
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start);
+      end.setHours(23, 59, 59, 999);
+      filter.appointmentDate = { $gte: start, $lte: end };
+    }
 
-    const appointments = await Appointment.find({
-      gnId: gn._id,
-      appointmentDate: { $gte: start, $lte: end },
-    })
+    const appointments = await Appointment.find(filter)
       .populate("citizenId", "fullName nic phone address")
-      .sort("timeSlot");
+      .sort("appointmentDate timeSlot");
 
     res.json({ success: true, data: appointments });
   } catch (err) {
@@ -253,7 +305,7 @@ exports.cancelAppointment = async (req, res) => {
 
     const appointment = await Appointment.findOneAndUpdate(
       { _id: appointmentId, citizenId: citizen._id, status: { $in: ["pending", "confirmed"] } },
-      { status: "cancelled", statusReason: reason || "Cancelled by citizen" },
+      { status: "cancelled", statusReason: reason || "Cancelled by citizen", slotActive: false },
       { new: true }
     );
 
@@ -331,9 +383,32 @@ exports.updateAppointmentStatus = async (req, res) => {
         message: `Cannot change status of an appointment that is already ${existing.status}`,
       });
     }
+    if (existing.status === "pending" && !["confirmed", "cancelled"].includes(status)) {
+      return res.status(409).json({ success: false, message: "The pending appointment must be approved or rejected first" });
+    }
+    if (status === "pending" && existing.status !== "pending") {
+      return res.status(409).json({ success: false, message: "A reviewed appointment cannot return to pending" });
+    }
+
+    if (status === "confirmed") {
+      if (existing.status !== "pending") {
+        return res.status(409).json({ success: false, message: "Only pending requests can be approved" });
+      }
+      if (existing.documentId) {
+        const application = await Document.findOne({ _id: existing.documentId, citizenId: existing.citizenId, gnId: gn._id });
+        const applicant = await Citizen.findById(existing.citizenId);
+        if (!application || !["submitted", "under_review", "approved"].includes(application.status) ||
+            !applicant || applicantNicIssue(application, applicant) || !hasVerifiedNic(applicant) || hasForeignNicUpload(application, applicant)) {
+          return res.status(409).json({ success: false, message: "Review and confirm the applicant's NIC before approving this appointment." });
+        }
+      } else if (!existing.meetingRequestId) {
+        return res.status(409).json({ success: false, message: "A submitted service application is required before approval." });
+      }
+    }
 
     const update = { status, notes: notes || undefined };
     if (status === "cancelled") update.statusReason = notes || "Declined by GN Officer";
+    if (["cancelled", "completed"].includes(status)) update.slotActive = false;
 
     const appointment = await Appointment.findByIdAndUpdate(appointmentId, update, { new: true })
       .populate("citizenId", "fullName userId notificationPreferences")
@@ -395,7 +470,7 @@ exports.rejectAppointment = async (req, res) => {
 
     const appointment = await Appointment.findOneAndUpdate(
       { _id: appointmentId, gnId: gn._id, status: "pending" },
-      { status: "cancelled", statusReason: reason },
+      { status: "cancelled", statusReason: reason, slotActive: false },
       { new: true }
     )
       .populate("citizenId", "fullName userId notificationPreferences")
@@ -534,7 +609,17 @@ exports.rescheduleAppointment = async (req, res) => {
     // A reschedule re-opens approval for officer-initiated confirmations,
     // but if the citizen simply moved a still-pending request it stays pending.
     if (appointment.status === "confirmed") appointment.status = "pending";
-    await appointment.save();
+    try {
+      await appointment.save();
+    } catch (saveErr) {
+      if (saveErr.code === 11000) {
+        return res.status(409).json({
+          success: false,
+          message: "That time slot is already booked. Please choose another.",
+        });
+      }
+      throw saveErr;
+    }
 
     const populated = await Appointment.findById(appointment._id)
       .populate("citizenId", "fullName userId notificationPreferences")
@@ -596,7 +681,7 @@ exports.rescheduleAppointment = async (req, res) => {
   }
 };
 
-// Feature 4: GN digitally signs/approves appointment with MFA verification
+// GN digitally signs a reviewed appointment.
 exports.signAppointment = async (req, res) => {
   try {
     const { appointmentId, signatureData } = req.body;
@@ -605,28 +690,38 @@ exports.signAppointment = async (req, res) => {
       return res.status(404).json({ success: false, message: "GN profile not found" });
     }
 
-    // MFA must have been verified at login — enforce mfaEnabled
-    const user = await require("../models/User.model").findById(req.user._id);
-    if (!user || !user.mfaEnabled) {
-      return res.status(403).json({
-        success: false,
-        message: "MFA must be enabled to digitally sign documents",
-      });
+    const appointmentToSign = await Appointment.findOne({ _id: appointmentId, gnId: gn._id });
+    if (!appointmentToSign) {
+      return res.status(404).json({ success: false, message: "Appointment not found or not assigned to you" });
+    }
+    const applicant = await Citizen.findById(appointmentToSign.citizenId);
+    const applicationQuery = {
+      citizenId: appointmentToSign.citizenId,
+      gnId: gn._id,
+      documentType: appointmentToSign.documentType,
+      ...(appointmentToSign.documentId ? { _id: appointmentToSign.documentId } : {}),
+    };
+    const application = appointmentToSign.documentId
+      ? await Document.findOne(applicationQuery)
+      : await Document.findOne(applicationQuery).sort("-createdAt");
+    if (appointmentToSign.status !== "confirmed" || !applicant || !application || application.status !== "approved" || !hasVerifiedNic(applicant) || hasForeignNicUpload(application, applicant)) {
+      return res.status(409).json({ success: false, message: "The appointment, application, and applicant NIC must be approved before signing." });
     }
 
-    const appointment = await Appointment.findByIdAndUpdate(
-      appointmentId,
+    const appointment = await Appointment.findOneAndUpdate(
+      { _id: appointmentId, gnId: gn._id },
       {
         signatureData,
         signedAt: new Date(),
         signedBy: gn._id,
         status: "completed",
+        slotActive: false,
       },
       { new: true }
     ).populate("citizenId", "fullName");
 
     if (!appointment) {
-      return res.status(404).json({ success: false, message: "Appointment not found" });
+      return res.status(404).json({ success: false, message: "Appointment not found or not assigned to you" });
     }
 
     // Notify citizen

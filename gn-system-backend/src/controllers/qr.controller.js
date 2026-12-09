@@ -26,6 +26,14 @@ exports.generateQR = async (req, res) => {
       return res.status(403).json({ success: false, message: "Forbidden" });
     }
 
+    if (appointment.status !== "confirmed") {
+      return res.status(409).json({ success: false, message: "Only confirmed appointments have a valid check-in code" });
+    }
+
+    if (appointment.qrCode && appointment.qrToken) {
+      return res.json({ success: true, data: { qrCode: appointment.qrCode, qrToken: appointment.qrToken } });
+    }
+
     // Generate unique token
     const qrToken = uuidv4();
 
@@ -55,7 +63,18 @@ exports.generateQR = async (req, res) => {
 // Feature 3: GN scans QR to get citizen details
 exports.scanQR = async (req, res) => {
   try {
-    const { qrToken } = req.body;
+    let qrToken = req.body?.qrToken;
+    if (typeof qrToken !== "string" || !qrToken.trim()) {
+      return res.status(400).json({ success: false, message: "Enter or scan an appointment QR code" });
+    }
+    qrToken = qrToken.trim();
+    // The image stores a JSON payload; the printed fallback displays the UUID.
+    if (qrToken.startsWith("{")) {
+      try { qrToken = JSON.parse(qrToken).token; } catch (_) { qrToken = null; }
+    }
+    if (typeof qrToken !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(qrToken)) {
+      return res.status(400).json({ success: false, message: "This is not a valid appointment QR code" });
+    }
 
     const appointment = await Appointment.findOne({ qrToken })
       .populate({
@@ -77,11 +96,22 @@ exports.scanQR = async (req, res) => {
     if (!gnRecord) {
       return res.status(404).json({ success: false, message: "GN profile not found" });
     }
-    await Appointment.findByIdAndUpdate(appointment._id, {
-      qrScannedAt: new Date(),
-      qrScannedBy: gnRecord._id,
-      status: "in_progress",
-    });
+
+    // Confirm this appointment actually belongs to the scanning officer —
+    // without this check, any officer could advance/claim another officer's
+    // citizen appointment by scanning (or replaying) its QR token.
+    if (String(appointment.gnId?._id || appointment.gnId) !== String(gnRecord._id)) {
+      return res.status(403).json({ success: false, message: "This appointment belongs to a different GN officer" });
+    }
+
+    const checkedIn = await Appointment.findOneAndUpdate(
+      { _id: appointment._id, gnId: gnRecord._id, status: "confirmed", qrScannedAt: { $exists: false } },
+      { qrScannedAt: new Date(), qrScannedBy: gnRecord._id, status: "in_progress" },
+      { new: true }
+    );
+    if (!checkedIn) {
+      return res.status(409).json({ success: false, message: "This appointment is cancelled, completed, or already checked in" });
+    }
 
     // Emit to GN's device
     req.io.to(`gn_${gnRecord._id}`).emit("qr:scanned", {

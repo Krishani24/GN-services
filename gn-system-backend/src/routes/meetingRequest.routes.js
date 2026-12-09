@@ -1,0 +1,11 @@
+const router = require("express").Router();
+const { protect, authorize } = require("../middlewares/auth.middleware");
+const meeting = require("../controllers/meetingRequest.controller");
+router.use(protect);
+router.post("/", authorize("citizen"), meeting.create);
+router.get("/mine", authorize("citizen"), meeting.mine);
+router.get("/officer", authorize("gn"), meeting.officerList);
+router.patch("/:id/respond", authorize("gn"), meeting.respond);
+router.get("/:id/slots", authorize("citizen"), meeting.slots);
+router.post("/:id/book", authorize("citizen"), meeting.book);
+module.exports = router;

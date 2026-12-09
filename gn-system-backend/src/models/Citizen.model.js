@@ -10,13 +10,32 @@ const citizenSchema = new mongoose.Schema(
     },
     fullName: { type: String, required: true },
     nic: { type: String, required: true, unique: true },
+    nicVerification: {
+      verifiedNic: { type: String },
+      verifiedAt: { type: Date },
+      verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: "GN" },
+    },
     phone: { type: String },
     address: { type: String },
-    divisionId: { type: String, required: true }, // linked to GN division
+    // GNDivision is the authoritative, officer-independent division link —
+    // required so every citizen can be placed in a real division even when
+    // no officer has signed up for it yet. divisionId/divisionName below are
+    // legacy string fields other code (socket rooms, broadcasts) still reads;
+    // they're derived at registration time, not required to equal an officer's.
+    gnDivisionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "GNDivision",
+      required: true,
+      index: true,
+    },
+    divisionId: { type: String, required: true }, // room-key string; see auth.controller registerCitizen
+    // Optional: the officer handling this citizen, if one has been assigned
+    // to their division yet. No longer required — a citizen can register
+    // into a division with no officer, and appointment/document booking
+    // (which do require a gnId) will surface that absence at booking time.
     gnId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "GN",
-      required: true,
     },
     notificationPreferences: {
       email: { type: Boolean, default: true },

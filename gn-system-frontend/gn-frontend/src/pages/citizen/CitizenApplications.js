@@ -1,5 +1,6 @@
 // ── src/pages/citizen/CitizenApplications.js ─────────────────────────────────
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { documentAPI } from '../../services/api';
 import { getSocket } from '../../services/socket';
@@ -13,7 +14,10 @@ const STATUS_LABEL = {
 };
 
 export default function CitizenApplications() {
+  const { t } = useTranslation();
   const [docs, setDocs] = useState([]);
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
   const [expanded, setExpanded] = useState(null);
@@ -35,6 +39,20 @@ export default function CitizenApplications() {
   }, []);
 
   const filtered = filter === 'all' ? docs : docs.filter(d => d.status === filter);
+  const deleteApplication = async (document) => {
+    if (!window.confirm(t('applications.deleteConfirm'))) return;
+    setDeletingId(document._id);
+    setDeleteError('');
+    try {
+      await documentAPI.deleteDocument(document._id);
+      setDocs(current => current.filter(item => item._id !== document._id));
+      if (expanded === document._id) setExpanded(null);
+    } catch (error) {
+      setDeleteError(error.response?.data?.message || t('applications.deleteFailed'));
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div className="page-shell">
@@ -52,6 +70,7 @@ export default function CitizenApplications() {
           </div>
 
           {/* Filter tabs */}
+          {deleteError && <div className="alert alert-error" role="alert">{deleteError}</div>}
           <div style={s.tabs}>
             {STATUS_FILTERS.map(f => (
               <button key={f} onClick={() => setFilter(f)} style={{ ...s.tab, ...(filter === f ? s.tabActive : {}) }}>
@@ -91,7 +110,14 @@ export default function CitizenApplications() {
                           <td style={{ color: '#75777f' }}>{new Date(d.createdAt).toLocaleDateString()}</td>
                           <td><span className={`badge badge-${d.status === 'under_review' ? 'info' : d.status === 'submitted' ? 'info' : d.status}`}>{STATUS_LABEL[d.status] || d.status}</span></td>
                           <td style={{ color: '#75777f', fontSize: 13 }}>{done}/{total} items</td>
-                          <td style={{ color: '#fe7033', fontWeight: 700, fontSize: 13 }}>{expanded === d._id ? 'Hide ▲' : 'Details ▼'}</td>
+                          <td style={{ color: '#fe7033', fontWeight: 700, fontSize: 13 }}>
+                            {expanded === d._id ? 'Hide ▲' : 'Details ▼'}
+                            {d.status !== 'approved' && <button type="button" className="btn btn-outline btn-sm"
+                              style={{ marginLeft: 10 }} disabled={deletingId === d._id}
+                              onClick={event => { event.stopPropagation(); deleteApplication(d); }}>
+                              {deletingId === d._id ? t('applications.deleting') : t('applications.delete')}
+                            </button>}
+                          </td>
                         </tr>
                         {expanded === d._id && (
                           <tr>

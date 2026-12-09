@@ -1,21 +1,29 @@
 // ── src/components/Sidebar.js ────────────────────────────────────────────────
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 
+// Citizen nav is translated (v1 scope). GN/admin screens aren't translated
+// yet, so their nav keeps plain English labels — no labelKey.
 const NAV = {
   citizen: [
-    { to: '/citizen/dashboard',    icon: '🏠', label: 'Dashboard' },
-    { to: '/citizen/applications', icon: '📋', label: 'My Applications' },
-    { to: '/citizen/appointments', icon: '📅', label: 'Appointments' },
-    { to: '/citizen/documents',    icon: '📁', label: 'Documents' },
-    { to: '/citizen/queue',        icon: '🔢', label: 'Queue Status' },
-    { to: '/citizen/profile',      icon: '👤', label: 'My Profile' },
+    { to: '/citizen/dashboard',    icon: '🏠', labelKey: 'nav.citizen.dashboard' },
+    { to: '/citizen/applications', icon: '📋', labelKey: 'nav.citizen.applications' },
+    { to: '/citizen/requests',     icon: '🗂️', labelKey: 'nav.citizen.requests' },
+    { to: '/citizen/meetings', icon: '🤝', labelKey: 'meeting.title' },
+    { to: '/citizen/appointments', icon: '📅', labelKey: 'nav.citizen.appointments' },
+    { to: '/citizen/documents',    icon: '📁', labelKey: 'nav.citizen.documents' },
+    { to: '/citizen/queue',        icon: '🔢', labelKey: 'nav.citizen.queue' },
+    { to: '/citizen/profile',      icon: '👤', labelKey: 'nav.citizen.profile' },
   ],
   gn: [
     { to: '/officer/dashboard',    icon: '📊', label: 'Dashboard' },
     { to: '/officer/applications', icon: '📋', label: 'Applications' },
+    { to: '/officer/requests',     icon: '🗂️', label: 'Requests Queue' },
+    { to: '/officer/meetings', icon: '🤝', labelKey: 'meeting.title' },
     { to: '/officer/appointments', icon: '📅', label: 'Appointments' },
+    { to: '/officer/citizens',    icon: '👥', label: 'Citizens' },
     { to: '/officer/queue',        icon: '🔢', label: 'Queue Mgmt' },
     { to: '/officer/broadcast',    icon: '📢', label: 'Broadcasts' },
     { to: '/officer/qr-scan',      icon: '📷', label: 'QR Scanner' },
@@ -32,11 +40,14 @@ const NAV = {
 };
 
 export default function Sidebar({ role }) {
+  const { t } = useTranslation();
   const { logout } = useAuth();
   const navigate   = useNavigate();
   const links = NAV[role] || NAV.citizen;
 
   const handleLogout = async () => { await logout(); navigate('/login'); };
+
+  const portalBadge = role === 'citizen' ? t('common.portalBadge.citizen') : role === 'gn' ? t('common.portalBadge.gn') : t('common.portalBadge.admin');
 
   return (
     <aside style={s.sidebar}>
@@ -44,8 +55,8 @@ export default function Sidebar({ role }) {
       <div style={s.logoWrap}>
         <div style={s.logoIcon}>🏛️</div>
         <div>
-          <div style={s.logoName}>GovPortal LK</div>
-          <div style={s.logoBadge}>{role === 'citizen' ? 'CITIZEN PORTAL' : role === 'gn' ? 'OFFICER PORTAL' : 'ADMIN PORTAL'}</div>
+          <div style={s.logoName}>{t('common.appName')}</div>
+          <div style={s.logoBadge}>{portalBadge}</div>
         </div>
       </div>
 
@@ -59,7 +70,7 @@ export default function Sidebar({ role }) {
             ...(isActive ? s.navLinkActive : {}),
           })}>
             <span style={s.navIcon}>{link.icon}</span>
-            <span>{link.label}</span>
+            <span>{link.labelKey ? t(link.labelKey) : link.label}</span>
             {/* Active indicator bar */}
           </NavLink>
         ))}
@@ -71,10 +82,10 @@ export default function Sidebar({ role }) {
         <div style={{padding:'0 16px 16px'}}>
           <div style={s.statusBar}>
             <span style={s.statusDot}/>
-            <span style={s.statusText}>System Online</span>
+            <span style={s.statusText}>{t('common.systemOnline')}</span>
           </div>
           <button onClick={handleLogout} style={s.logoutBtn}>
-            ↩ Sign Out
+            ↩ {t('common.signOut')}
           </button>
         </div>
       </div>

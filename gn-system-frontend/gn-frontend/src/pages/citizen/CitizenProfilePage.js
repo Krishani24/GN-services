@@ -8,6 +8,7 @@ export default function CitizenProfilePage() {
   const [form, setForm] = useState({ phone: '', address: '', notificationPreferences: { email: true } });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [profileLoading, setProfileLoading] = useState(true);
 
   useEffect(() => {
     citizenAPI.getProfile().then(r => {
@@ -18,7 +19,7 @@ export default function CitizenProfilePage() {
         address: data.address || '',
         notificationPreferences: data.notificationPreferences || { email: true },
       });
-    }).catch(()=>{});
+    }).catch(()=>{}).finally(() => setProfileLoading(false));
   }, []);
 
   const handleSave = async () => {
@@ -52,6 +53,19 @@ export default function CitizenProfilePage() {
             <div className="input-group">
               <label className="input-label">NIC</label>
               <input className="input" value={profile?.nic || ''} disabled />
+            </div>
+            <div style={{ padding: 18, borderRadius: 8, background: 'var(--surface-container-low)', border: '1px solid var(--outline-variant)', marginBottom: 20 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.08em', color: '#75777f', marginBottom: 10 }}>ASSIGNED GN DIVISION · READ ONLY</div>
+              {profileLoading ? (
+                <div style={{ color: '#75777f' }}>Loading assignment…</div>
+              ) : profile?.gnDivisionId ? (
+                <>
+                  <div style={{ fontWeight: 700, color: '#0d2348' }}>Division: {profile.gnDivisionId.divisionName || 'Division name unavailable'} ({profile.gnDivisionId.divisionCode || '—'})</div>
+                  <div style={{ color: '#44474e', marginTop: 4 }}>Assigned officer: {profile.gnId?.name || 'No GN officer assigned'}</div>
+                </>
+              ) : (
+                <div style={{ color: '#75777f' }}>No GN division is currently recorded for your account. Please contact the Divisional Secretariat.</div>
+              )}
             </div>
             <div className="input-group">
               <label className="input-label">Phone Number</label>

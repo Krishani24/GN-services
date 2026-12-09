@@ -1,16 +1,20 @@
 // ── src/pages/citizen/CitizenDocuments.js ─────────────────────────────────────
 import React, { useEffect, useState } from 'react';
-import { documentAPI } from '../../services/api';
+import { documentAPI, serviceCatalogAPI } from '../../services/api';
 import Sidebar from '../../components/Sidebar';
 import Topbar  from '../../components/Topbar';
 
+const isTwoPhotoRequirement = (label) => /^two passport-size photographs$/i.test(String(label || '').trim());
+
 export default function CitizenDocuments() {
   const [docs, setDocs] = useState([]);
+  const [serviceByType, setServiceByType] = useState({});
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
   const [uploading, setUploading] = useState(null); // fieldName currently uploading
   const [message, setMessage] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null); // fileId or 'certificate' currently downloading
+  const [resubmittingId, setResubmittingId] = useState(null); // fileId currently being resubmitted
 
   const load = (keepSelection) => {
     documentAPI.getMyDocuments().then(r => {
@@ -23,24 +27,29 @@ export default function CitizenDocuments() {
     }).catch(() => {}).finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(false); }, []);
+  useEffect(() => {
+    load(false);
+    serviceCatalogAPI.list().then(r => setServiceByType(Object.fromEntries((r.data?.data || []).map(service => [service.documentType, service])))).catch(() => {});
+  }, []);
 
   const selected = docs.find(d => d._id === selectedId);
 
-  const handleUpload = async (fieldName, file) => {
+  const handleUpload = async (fieldName, file, slotIndex = null) => {
     if (!file || !selected) return;
-    setUploading(fieldName);
+    const uploadKey = slotIndex == null ? fieldName : `${fieldName}:${slotIndex}`;
+    setUploading(uploadKey);
     setMessage(null);
     try {
       const formData = new FormData();
       formData.append('documentFile', file);
       formData.append('documentId', selected._id);
       formData.append('fieldName', fieldName);
+      if (slotIndex != null) formData.append('slotIndex', String(slotIndex));
       const res = await documentAPI.uploadAndValidate(formData);
       const v = res.data?.data?.validationResult;
       setMessage({
-        type: v?.isValid === false ? 'warning' : 'success',
-        text: v?.summary || (v?.isValid ? 'Document looks good.' : 'Uploaded — please double check clarity.'),
+        type: v?.isValid === true ? 'success' : 'warning',
+        text: v?.summary ? `Upload received. ${v.summary}` : 'Upload received and queued for GN review.',
       });
       load(true);
     } catch (err) {
@@ -58,7 +67,24 @@ export default function CitizenDocuments() {
       setMessage({ type: 'success', text: 'Application submitted to your GN officer for review.' });
       load(true);
     } catch (err) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Could not submit. Check all required items are uploaded.' });
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Could not submit the application.' });
+    }
+  };
+
+  const handleResubmit = async (fileId, file) => {
+    if (!file || !selected) return;
+    setResubmittingId(fileId);
+    setMessage(null);
+    try {
+      const formData = new FormData();
+      formData.append('documentFile', file);
+      await documentAPI.resubmitFile(selected._id, fileId, formData);
+      setMessage({ type: 'success', text: 'File re-uploaded for review.' });
+      load(true); // refetch from server so documentStatus and rejectionReason reflect the resubmit
+    } catch (err) {
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Could not resubmit file.' });
+    } finally {
+      setResubmittingId(null);
     }
   };
 
@@ -88,8 +114,6 @@ export default function CitizenDocuments() {
       setDownloadingId(null);
     }
   };
-
-  const requiredMissing = selected ? (selected.checklist || []).some(c => c.required && !c.submitted) : true;
 
   return (
     <div className="page-shell">
@@ -150,7 +174,7 @@ export default function CitizenDocuments() {
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <span className={`badge badge-${selected.status === 'approved' ? 'approved' : selected.status === 'rejected' ? 'rejected' : 'info'}`}>{selected.status}</span>
-                        {selected.status === 'approved' && (
+                        {selected.status === 'approved' && serviceByType[selected.documentType]?.issuesGnCertificate !== false && (
                           <button
                             className="btn btn-secondary btn-sm"
                             onClick={handleDownloadCertificate}
@@ -166,60 +190,147 @@ export default function CitizenDocuments() {
                       <div className={`alert alert-${message.type}`} style={{ marginBottom: 16, fontSize: 13 }}>{message.text}</div>
                     )}
 
+                    <div className="alert alert-info" style={{ marginBottom: 14, fontSize: 13 }}>
+                      {selected.nicVerification?.status === 'verified' ? 'NIC verified' : selected.nicVerification?.status === 'mismatch' ? 'Uploaded NIC number does not match this account' : 'NIC verification pending'}.
+                      {selected.nicVerification?.status !== 'verified' && ' Your GN officer must confirm your identity before final approval.'}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#75777f', marginBottom: 12 }}>Your own NIC must be uploaded before submission. Other supporting documents can be provided later for GN officer review.</div>
+                    {(selected.missingReviewDocuments || []).length > 0 && (
+                      <div className="alert alert-warning" style={{ marginBottom: 14, fontSize: 13 }}>
+                        Supporting documents not uploaded (optional unless your GN officer requests them): {selected.missingReviewDocuments.join(', ')}
+                      </div>
+                    )}
+
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {(selected.checklist || []).map((c, i) => {
-                        const uploadedFile = (selected.uploadedFiles || []).slice().reverse().find(f => f.fieldName === c.item);
-                        return (
-                          <div key={i} style={s.checklistRow}>
-                            <div style={{ flex: 1 }}>
-                              <div style={{ fontSize: 13, fontWeight: 600, color: '#111c2c' }}>
-                                {c.item}{c.required && <span style={{ color: '#ba1a1a' }}> *</span>}
-                              </div>
-                              {uploadedFile && (
-                                <div style={{ fontSize: 11, color: '#75777f', marginTop: 2 }}>
-                                  📎{' '}
-                                  <button
-                                    onClick={() => handleDownloadFile(uploadedFile._id, uploadedFile.fileName)}
-                                    disabled={downloadingId === uploadedFile._id}
-                                    style={{ background: 'none', border: 'none', padding: 0, color: '#0d2348', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
-                                  >
-                                    {downloadingId === uploadedFile._id ? 'Downloading…' : uploadedFile.fileName}
-                                  </button>
-                                  {uploadedFile.aiValidation?.confidence != null && (
-                                    <span style={{ marginLeft: 8, color: uploadedFile.aiValidation.isValid === false ? '#a83900' : '#15803d' }}>
-                                      · AI check: {uploadedFile.aiValidation.isValid === false ? 'needs review' : 'looks valid'} ({Math.round((uploadedFile.aiValidation.confidence || 0) * 100)}%)
-                                    </span>
-                                  )}
+                        const twoPhotos = isTwoPhotoRequirement(c.item);
+                        const matchingFiles = (selected.uploadedFiles || []).filter(file => file.fieldName === c.item);
+                        const slots = twoPhotos ? [0, 1] : [null];
+                        return slots.map(slotIndex => {
+                          const uploadedFile = twoPhotos
+                            ? matchingFiles.find((file, index) => (Number.isInteger(file.slotIndex) ? file.slotIndex : index) === slotIndex)
+                            : matchingFiles.slice().reverse()[0];
+                          const uploadKey = slotIndex == null ? c.item : `${c.item}:${slotIndex}`;
+                          const validation = uploadedFile?.aiValidation;
+                          const nicAwaitingReview = /\bnic\b|national\s+(identity|id)|identity\s+card|\bid\s+card\b/i.test(c.item) &&
+                            uploadedFile?.documentVerification?.typeMatch === true && validation?.isValid !== true;
+                          const validationText = !uploadedFile
+                            ? null
+                            : nicAwaitingReview
+                              ? 'NIC uploaded · officer review pending'
+                            : validation?.isValid === true
+                              ? 'Validated'
+                              : validation?.documentTypeMatch === false
+                                ? 'Wrong document type — replace this file'
+                                : 'Uploaded · GN review required';
+                          return (
+                            <div key={`${i}:${slotIndex}`} style={s.checklistRow}>
+                              <div style={{ flex: 1 }}>
+                                <div style={{ fontSize: 13, fontWeight: 600, color: '#111c2c' }}>
+                                  {c.item}{c.required && <span style={{ color: '#ba1a1a' }}> *</span>}
+                                  {twoPhotos && <span style={{ marginLeft: 8, fontWeight: 500, color: '#75777f' }}>Photo {slotIndex + 1} of 2</span>}
                                 </div>
-                              )}
+                                {twoPhotos && <div style={{ fontSize: 11, color: c.submitted ? '#15803d' : '#a16207', marginTop: 2 }}>
+                                  {c.submitted ? 'Two distinct photos uploaded' : 'Two distinct photos are required'}
+                                </div>}
+                                {uploadedFile && (
+                                  <div style={{ fontSize: 11, color: '#75777f', marginTop: 4 }}>
+                                    📎{' '}
+                                    <button
+                                      onClick={() => handleDownloadFile(uploadedFile._id, uploadedFile.fileName)}
+                                      disabled={downloadingId === uploadedFile._id}
+                                      style={{ background: 'none', border: 'none', padding: 0, color: '#0d2348', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
+                                    >
+                                      {downloadingId === uploadedFile._id ? 'Downloading…' : uploadedFile.fileName}
+                                    </button>
+                                    <button
+                                      onClick={async () => {
+                                        try { await documentAPI.previewFile(selected._id, uploadedFile._id); }
+                                        catch (err) { setMessage({ type: 'error', text: err.response?.data?.message || 'Could not preview file.' }); }
+                                      }}
+                                      style={{ marginLeft: 8, background: 'none', border: 'none', padding: 0, color: '#0d2348', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}
+                                    >
+                                      Preview
+                                    </button>
+                                    <span style={{ marginLeft: 8, color: validation?.isValid === true ? '#15803d' : '#a16207' }}>
+                                      · {validationText}
+                                    </span>
+                                  </div>
+                                )}
+                                {validation?.summary && <div style={{ fontSize: 11, color: validation?.documentTypeMatch === false && !nicAwaitingReview ? '#ba1a1a' : '#75777f', marginTop: 4 }}>
+                                  {nicAwaitingReview && !/OCR reads the registered number/i.test(validation.summary)
+                                    ? 'NIC upload received. OCR reading is uncertain; your GN officer will compare the original card with your profile.'
+                                    : validation.summary}
+                                </div>}
+                                {uploadedFile?.rejectionReason && (
+                                  <div style={{ fontSize: 11, color: '#ba1a1a', marginTop: 4 }}>
+                                    ✗ Rejected: {uploadedFile.rejectionReason}
+                                  </div>
+                                )}
+                              </div>
+                              <div>
+                                {uploadedFile?.rejectionReason ? (
+                                  <label className="btn btn-sm" style={{ cursor: 'pointer', margin: 0, background:'rgba(186,26,26,0.1)', color:'#ba1a1a', border:'1px solid rgba(186,26,26,0.2)' }}>
+                                    {resubmittingId === uploadedFile._id ? <><span className="spinner spinner-dark" /> Re-uploading…</> : 'Re-upload'}
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,application/pdf"
+                                      style={{ display: 'none' }}
+                                      disabled={resubmittingId === uploadedFile._id}
+                                      onChange={(e) => { const selectedFile = e.target.files[0]; e.target.value = ''; if (selectedFile) handleResubmit(uploadedFile._id, selectedFile); }}
+                                    />
+                                  </label>
+                                ) : !twoPhotos && selected.status !== 'approved' && uploadedFile && (validation?.isValid === false || validation?.documentTypeMatch === false) ? (
+                                  <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                                    {uploading === uploadKey ? <><span className="spinner spinner-dark" /> Uploading…</> : 'Replace'}
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,application/pdf"
+                                      style={{ display: 'none' }}
+                                      disabled={uploading === uploadKey}
+                                      onChange={(e) => { const selectedFile = e.target.files[0]; e.target.value = ''; if (selectedFile) handleUpload(c.item, selectedFile); }}
+                                    />
+                                  </label>
+                                ) : twoPhotos ? (
+                                  selected.status !== 'approved' ? (
+                                    <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                                      {uploading === uploadKey ? <><span className="spinner spinner-dark" /> Uploading…</> : uploadedFile ? 'Replace' : 'Upload'}
+                                      <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,application/pdf"
+                                        style={{ display: 'none' }}
+                                        disabled={uploading === uploadKey}
+                                        onChange={(e) => { const selectedFile = e.target.files[0]; e.target.value = ''; if (selectedFile) handleUpload(c.item, selectedFile, slotIndex); }}
+                                      />
+                                    </label>
+                                  ) : <span style={{ fontSize: 12, color: '#75777f' }}>—</span>
+                                ) : c.submitted ? (
+                                  <span className="badge badge-approved">Uploaded</span>
+                                ) : selected.status === 'approved' ? (
+                                  <span style={{ fontSize: 12, color: '#75777f' }}>—</span>
+                                ) : (
+                                  <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
+                                    {uploading === uploadKey ? <><span className="spinner spinner-dark" /> Uploading…</> : uploadedFile ? 'Replace' : 'Upload'}
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,application/pdf"
+                                      style={{ display: 'none' }}
+                                      disabled={uploading === uploadKey}
+                                      onChange={(e) => { const selectedFile = e.target.files[0]; e.target.value = ''; if (selectedFile) handleUpload(c.item, selectedFile); }}
+                                    />
+                                  </label>
+                                )}
+                              </div>
                             </div>
-                            <div>
-                              {c.submitted ? (
-                                <span className="badge badge-approved">Uploaded</span>
-                              ) : selected.status !== 'draft' ? (
-                                <span style={{ fontSize: 12, color: '#75777f' }}>—</span>
-                              ) : (
-                                <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
-                                  {uploading === c.item ? <><span className="spinner spinner-dark" /> Uploading…</> : 'Upload'}
-                                  <input
-                                    type="file"
-                                    accept="image/jpeg,image/png,application/pdf"
-                                    style={{ display: 'none' }}
-                                    disabled={uploading === c.item}
-                                    onChange={(e) => handleUpload(c.item, e.target.files[0])}
-                                  />
-                                </label>
-                              )}
-                            </div>
-                          </div>
-                        );
+                          );
+                        });
                       })}
                     </div>
 
                     {selected.status === 'draft' && (
                       <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end' }}>
-                        <button className="btn btn-secondary" disabled={requiredMissing} onClick={handleSubmit}>
-                          {requiredMissing ? 'Upload all required items to submit' : 'Submit Application →'}
+                        <button className="btn btn-secondary" onClick={handleSubmit}>
+                          Submit Application →
                         </button>
                       </div>
                     )}

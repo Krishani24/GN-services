@@ -15,9 +15,7 @@
 //      call will fail with a 403 until it's turned on.
 //   5. Put all four values into gn-system-backend/.env (see .env.example).
 //
-// If the env vars aren't set (e.g. a fresh dev checkout before Krishani
-// configures EmailJS), sending falls back to a console log so the rest of
-// the app keeps working end-to-end instead of throwing.
+// Without all four settings, delivery fails and the caller must report it.
 
 const Notification = require("../models/Notification.model");
 
@@ -31,7 +29,7 @@ const isEmailJsConfigured = () =>
     process.env.EMAILJS_PRIVATE_KEY
   );
 
-async function sendViaEmailJs({ toEmail, toName, subject, message }) {
+async function sendViaEmailJs({ toEmail, toName, subject, message, passcode, time }) {
   const body = {
     service_id: process.env.EMAILJS_SERVICE_ID,
     template_id: process.env.EMAILJS_TEMPLATE_ID,
@@ -39,9 +37,12 @@ async function sendViaEmailJs({ toEmail, toName, subject, message }) {
     accessToken: process.env.EMAILJS_PRIVATE_KEY,
     template_params: {
       to_email: toEmail,
+      email: toEmail,
       to_name: toName || toEmail,
       subject,
       message,
+      ...(passcode ? { passcode } : {}),
+      ...(time ? { time } : {}),
     },
   };
 
@@ -68,6 +69,8 @@ async function sendNotificationEmail({
   toName,
   subject,
   message,
+  passcode,
+  time,
   type,
   recipientUser,
   relatedType,
@@ -83,11 +86,9 @@ async function sendNotificationEmail({
 
   try {
     if (isEmailJsConfigured()) {
-      await sendViaEmailJs({ toEmail, toName, subject, message });
+      await sendViaEmailJs({ toEmail, toName, subject, message, passcode, time });
     } else {
-      console.log(
-        `[email] EmailJS not configured — would send "${type}" to ${toEmail}\n  Subject: ${subject}\n  ${message}`
-      );
+      throw new Error("EmailJS is not configured");
     }
   } catch (err) {
     status = "failed";
@@ -101,7 +102,7 @@ async function sendNotificationEmail({
       recipientEmail: toEmail,
       type,
       subject,
-      message,
+      message: type === "registration_otp" ? "Verification code [redacted]" : message,
       relatedType,
       relatedId,
       status,

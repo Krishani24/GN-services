@@ -15,6 +15,8 @@ const userSchema = new mongoose.Schema(
     refreshToken: { type: String },
     mfaSecret: { type: String }, // For OTP (Feature 4)
     mfaEnabled: { type: Boolean, default: false },
+    otpHash: { type: String },
+    otpExpiresAt: { type: Date },
     fcmToken: { type: String }, // Push notification token
   },
   { timestamps: true }

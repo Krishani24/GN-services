@@ -18,11 +18,12 @@ exports.validateDocumentWithAI = async (filePath, mimeType, fieldName) => {
     const isImage = ["image/jpeg", "image/png"].includes(mimeType);
 
     if (!isImage) {
-      // For PDFs, skip vision check — return a basic pass
+      // PDFs cannot be classified by the image validator; keep them for manual review.
       return {
-        isValid: true,
-        confidence: 0.7,
-        issues: [],
+        isValid: null,
+        documentTypeMatch: null,
+        confidence: null,
+        issues: ["PDF validation requires manual review"],
         note: "PDF validation requires manual review",
       };
     }
@@ -34,11 +35,14 @@ A citizen has uploaded a photo of their "${fieldName}" document.
 Please analyze this document image and answer:
 1. Is this a clear, readable document photo? (not blurry, not cut off)
 2. Does it appear to be a genuine official Sri Lankan government document?
-3. Are there any obvious problems (e.g. expired date visible, wrong document type, heavily damaged)?
+3. Does the content actually match the requested checklist item "${fieldName}"? A selfie, unrelated image, or different document is not a match.
+4. Are there any obvious problems (e.g. expired date visible, wrong document type, heavily damaged)?
+Set documentTypeMatch to true only when the requested item is identifiable, false when it is a different item, and null when uncertain. Set isValid to true only when the image is readable and the requested document type matches.
 
 Respond ONLY in this JSON format:
 {
   "isValid": true/false,
+  "documentTypeMatch": true/false/null,
   "confidence": 0.0 to 1.0,
   "issues": ["issue 1 if any", "issue 2 if any"],
   "summary": "One sentence summary"
@@ -69,12 +73,20 @@ Respond ONLY in this JSON format:
     const cleaned = text.replace(/```json|```/g, "").trim();
     const result = JSON.parse(cleaned);
 
-    return result;
+    return {
+      ...result,
+      documentTypeMatch: result.documentTypeMatch === true
+        ? true
+        : result.documentTypeMatch === false
+          ? false
+          : null,
+    };
   } catch (err) {
     console.error("AI validation error:", err.message);
     // Fail gracefully — don't block user if AI fails
     return {
       isValid: null,
+      documentTypeMatch: null,
       confidence: null,
       issues: ["AI validation temporarily unavailable"],
       note: "Please ensure documents are clear and complete",

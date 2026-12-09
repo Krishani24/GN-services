@@ -1,16 +1,19 @@
 // ── src/pages/OTPVerifyPage.js ───────────────────────────────────────────────
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Trans, useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 
 export default function OTPVerifyPage() {
+  const { t } = useTranslation();
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
   const [error,  setError]  = useState('');
   const [loading, setLoading] = useState(false);
   const [timer,  setTimer]  = useState(120);
   const refs = useRef([]);
-  const { verifyOTP, mfaState } = useAuth();
+  const { verifyOTP, resendOtp, mfaState } = useAuth();
   const navigate = useNavigate();
+  const [resending, setResending] = useState(false);
 
   useEffect(() => {
     const interval = setInterval(() => setTimer(t => t > 0 ? t - 1 : 0), 1000);
@@ -35,6 +38,19 @@ export default function OTPVerifyPage() {
     if (e.key === 'Backspace' && !digits[i] && i > 0) refs.current[i - 1]?.focus();
   };
 
+  const handleResend = async () => {
+    if (!mfaState?.email || resending) return;
+    setResending(true); setError('');
+    try {
+      await resendOtp(mfaState.email);
+      setDigits(['', '', '', '', '', '']);
+      setTimer(120);
+      refs.current[0]?.focus();
+    } catch (err) {
+      setError(err.response?.data?.message || (!err.response ? t('login.errorServerUnreachable') : t('otp.errorInvalid')));
+    } finally { setResending(false); }
+  };
+
   const handlePaste = (e) => {
     const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
     const d = pasted.split('').concat(['', '', '', '', '', '']).slice(0, 6);
@@ -44,7 +60,7 @@ export default function OTPVerifyPage() {
 
   const handleSubmit = async () => {
     const otp = digits.join('');
-    if (otp.length < 6) { setError('Please enter the complete 6-digit code.'); return; }
+    if (otp.length < 6) { setError(t('otp.errorIncomplete')); return; }
     setLoading(true); setError('');
     try {
       const role = await verifyOTP(otp);
@@ -52,8 +68,8 @@ export default function OTPVerifyPage() {
                  : role === 'gn'      ? '/officer/dashboard'
                  : '/admin/dashboard';
       navigate(dest);
-    } catch {
-      setError('Invalid or expired OTP. Please try again.');
+    } catch (err) {
+      setError(err.response?.data?.message || (!err.response ? t('login.errorServerUnreachable') : t('otp.errorInvalid')));
       setDigits(['', '', '', '', '', '']);
       refs.current[0]?.focus();
     } finally { setLoading(false); }
@@ -69,7 +85,7 @@ export default function OTPVerifyPage() {
       {/* Logo */}
       <div style={s.logoBar}>
         <div style={s.logoIcon}>🏛️</div>
-        <span style={s.logoText}>GovPortal LK</span>
+        <span style={s.logoText}>{t('common.appName')}</span>
       </div>
 
       {/* Card */}
@@ -85,23 +101,22 @@ export default function OTPVerifyPage() {
             </div>
           </div>
 
-          <h2 style={s.title}>VERIFY YOUR IDENTITY</h2>
+          <h2 style={s.title}>{t('otp.title')}</h2>
           <p style={s.sub}>
             {mfaState?.mfaType === 'totp' ? (
-              <>Enter the 6-digit code from your<br /><strong style={{ color: '#0d2348' }}>authenticator app</strong></>
-            ) : (
-              <>
-                A 6-digit code has been sent to<br />
-                <strong style={{ color: '#0d2348' }}>
-                  {mfaState?.phone || '+94 7X XXX XXXX'}
-                </strong>
-              </>
-            )}
+              <Trans i18nKey="otp.subTotp" components={{ bold: <strong style={{ color: '#0d2348' }} /> }} />
+            ) : <>Enter the 6-digit code sent to <strong style={{ color: '#0d2348' }}>{mfaState?.email || 'your email'}</strong>.</>}
           </p>
+
+          {mfaState?.otpSent === false && (
+            <div className="alert alert-error" style={{ marginBottom: 16, fontSize: 13 }}>
+              We could not send the verification email. Please try Resend code later or contact the administrator.
+            </div>
+          )}
 
           {mfaState?.otpCode && (
             <div className="alert alert-info" style={{ marginBottom: 16, fontSize: 13 }}>
-              Use this verification code for now: <strong>{mfaState.otpCode}</strong>
+              <Trans i18nKey="otp.devCodeNotice" values={{ code: mfaState.otpCode }} components={{ bold: <strong /> }} />
             </div>
           )}
 
@@ -126,9 +141,12 @@ export default function OTPVerifyPage() {
           {/* Timer */}
           {mfaState?.mfaType !== 'totp' && (
             <p style={s.timer}>
-              {timer > 0
-                ? <>Resend code in <strong style={{ color: '#fe7033' }}>{mm}:{ss}</strong></>
-                : <span style={{ color: '#fe7033', fontWeight: 700, cursor: 'pointer' }}>Resend Code →</span>
+              {timer > 0 && mfaState?.otpSent !== false
+                ? <Trans i18nKey="otp.resendIn" values={{ mm, ss }} components={{ bold: <strong style={{ color: '#fe7033' }} /> }} />
+                : <span
+                    style={{ color: '#fe7033', fontWeight: 700, cursor: resending ? 'default' : 'pointer', opacity: resending ? 0.6 : 1 }}
+                    onClick={handleResend}
+                  >{resending ? t('otp.verifying') : t('otp.resendNow')}</span>
               }
             </p>
           )}
@@ -141,21 +159,21 @@ export default function OTPVerifyPage() {
             disabled={loading || digits.join('').length < 6}
             style={{ letterSpacing: '0.1em', justifyContent: 'center' }}
           >
-            {loading ? <><span className="spinner" /> VERIFYING…</> : 'VERIFY CODE →'}
+            {loading ? <><span className="spinner" /> {t('otp.verifying')}</> : t('otp.submit')}
           </button>
 
           <p style={s.back}>
             ← <span
               style={{ color: '#fe7033', fontWeight: 700, cursor: 'pointer' }}
               onClick={() => window.history.back()}
-            >Go Back</span>
+            >{t('otp.goBack')}</span>
           </p>
         </div>
       </div>
 
       <div style={s.footer}>
-        <span style={s.footerCopy}>© 2024 DEMOCRATIC SOCIALIST REPUBLIC OF SRI LANKA</span>
-        <span style={s.footerCopy}>INFORMATION: 1919</span>
+        <span style={s.footerCopy}>{t('common.footerCopyright')}</span>
+        <span style={s.footerCopy}>{t('common.footerInfoLine')}</span>
       </div>
     </div>
   );

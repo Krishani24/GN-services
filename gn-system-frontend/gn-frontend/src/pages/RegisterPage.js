@@ -1,14 +1,16 @@
 // ── src/pages/RegisterPage.js ────────────────────────────────────────────────
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { Trans, useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
-import { gnAPI } from '../services/api';
-
-const STEPS = ['Personal Info', 'Address & Division', 'Account Setup', 'Confirm'];
+import GNDivisionSearch from '../components/GNDivisionSearch';
 
 export default function RegisterPage() {
+  const { t } = useTranslation();
+  const STEPS = [t('register.steps.personal'), t('register.steps.address'), t('register.steps.account'), t('register.steps.confirm')];
   const [step, setStep]   = useState(0);
-  const [gnList, setGnList] = useState([]);
+  const [gnLabel, setGnLabel] = useState('');
+  const [selectedDivision, setSelectedDivision] = useState(null);
   const [error,  setError]  = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -20,27 +22,46 @@ export default function RegisterPage() {
   const { registerCitizen } = useAuth();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    gnAPI.getAll().then(r => setGnList(r.data?.data || [])).catch(() => {});
-  }, []);
-
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
+  const setPhone = (e) => {
+    const phone = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
+    setForm(f => ({ ...f, phone }));
+  };
+
+  const setProvince = (e) => {
+    const province = e.target.value;
+    setForm(f => ({ ...f, divisionId: province, gnId: '' }));
+    setGnLabel('');
+    setSelectedDivision(null);
+  };
+
+  const selectGnDivision = (id, label, division) => {
+    setForm(f => ({ ...f, gnId: id }));
+    setGnLabel(label);
+    setSelectedDivision(division || null);
+  };
+
+  const selectedOfficer = selectedDivision?.assignedOfficerId;
+  const hasAssignedOfficer = Boolean(
+    selectedOfficer && !selectedOfficer.archivedAt && selectedOfficer.userId?.isActive !== false
+  );
 
   const validateStep = () => {
     if (step === 0) {
-      if (!form.fullName) return 'Full name is required.';
-      if (!form.nic || form.nic.length < 9) return 'Valid NIC number required.';
-      if (!form.phone) return 'Phone number is required.';
+      if (!form.fullName) return t('register.errors.fullName');
+      if (!form.nic || form.nic.length < 9) return t('register.errors.nic');
+      if (!form.phone) return t('register.errors.phone');
+      if (!/^[0-9]{10}$/.test(form.phone)) return t('register.errors.phoneFormat');
     }
     if (step === 1) {
-      if (!form.address) return 'Address is required.';
-      if (!form.divisionId) return 'Divisional Secretariat is required.';
-      if (!form.gnId) return 'Grama Niladhari Division is required.';
+      if (!form.address) return t('register.errors.address');
+      if (!form.divisionId) return t('register.errors.division');
+      if (!form.gnId) return t('register.errors.gnDivision');
     }
     if (step === 2) {
-      if (!form.email || !form.email.includes('@')) return 'Valid email is required.';
-      if (form.password.length < 8) return 'Password must be at least 8 characters.';
-      if (form.password !== form.confirmPassword) return 'Passwords do not match.';
+      if (!form.email || !form.email.includes('@')) return t('register.errors.email');
+      if (form.password.length < 8) return t('register.errors.passwordLength');
+      if (form.password !== form.confirmPassword) return t('register.errors.passwordMismatch');
     }
     return '';
   };
@@ -55,14 +76,13 @@ export default function RegisterPage() {
     setLoading(true); setError('');
     try {
       const result = await registerCitizen({
-        fullName:   form.fullName,
-        nic:        form.nic,
-        phone:      form.phone,
-        email:      form.email,
-        password:   form.password,
-        address:    form.address,
-        divisionId: form.divisionId,
-        gnId:       form.gnId,
+        fullName:     form.fullName,
+        nic:          form.nic,
+        phone:        form.phone,
+        email:        form.email,
+        password:     form.password,
+        address:      form.address,
+        gnDivisionId: form.gnId,
       });
       if (result.mfaRequired) {
         navigate('/verify-otp');
@@ -70,7 +90,7 @@ export default function RegisterPage() {
         navigate('/register/success');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed. Please try again.');
+      setError(err.response?.data?.message || t('register.errors.submitFailed'));
       setStep(2);
     } finally { setLoading(false); }
   };
@@ -83,10 +103,10 @@ export default function RegisterPage() {
       <div style={styles.header}>
         <div style={styles.logo}>
           <div style={styles.logoIcon}>🏛️</div>
-          <span style={styles.logoText}>GovPortal LK</span>
+          <span style={styles.logoText}>{t('common.appName')}</span>
         </div>
         <span style={styles.headerRight}>
-          Already registered? <Link to="/login" style={{ color: '#fe7033', fontWeight: 700 }}>Sign In</Link>
+          {t('register.alreadyRegistered')} <Link to="/login" style={{ color: '#fe7033', fontWeight: 700 }}>{t('register.signIn')}</Link>
         </span>
       </div>
 
@@ -94,8 +114,8 @@ export default function RegisterPage() {
       <div style={styles.content}>
         {/* Left info */}
         <div style={styles.infoPanel}>
-          <h2 style={styles.infoTitle}>NEW CITIZEN<br /><em style={{ color: '#fe7033' }}>Enrollment</em></h2>
-          <p style={styles.infoSub}>Register for secure access to Grama Niladhari services online.</p>
+          <h2 style={styles.infoTitle}>{t('register.infoTitleLine1')}<br /><em style={{ color: '#fe7033' }}>{t('register.infoTitleEm')}</em></h2>
+          <p style={styles.infoSub}>{t('register.infoSub')}</p>
 
           {/* Stepper */}
           <div style={{ marginTop: 40 }}>
@@ -122,7 +142,7 @@ export default function RegisterPage() {
         {/* Form card */}
         <div style={styles.card}>
           <div style={styles.cardHeader}>
-            <span style={styles.cardStep}>STEP {step + 1} OF {STEPS.length}</span>
+            <span style={styles.cardStep}>{t('register.stepOf', { current: step + 1, total: STEPS.length })}</span>
             <h3 style={styles.cardTitle}>{STEPS[step]}</h3>
           </div>
 
@@ -131,14 +151,14 @@ export default function RegisterPage() {
           {/* Step 0 — Personal Info */}
           {step === 0 && (
             <>
-              <Field label="Full Name (as per NIC)" required>
-                <input className="input" placeholder="e.g. Kamal Sandun Perera" value={form.fullName} onChange={set('fullName')} />
+              <Field label={t('register.fields.fullName')} required>
+                <input className="input" placeholder={t('register.placeholders.fullName')} value={form.fullName} onChange={set('fullName')} />
               </Field>
-              <Field label="NIC Number" required>
-                <input className="input" placeholder="e.g. 199012345678 or 901234567V" value={form.nic} onChange={set('nic')} maxLength={12} />
+              <Field label={t('register.fields.nic')} required>
+                <input className="input" placeholder={t('register.placeholders.nic')} value={form.nic} onChange={set('nic')} maxLength={12} />
               </Field>
-              <Field label="Mobile Number" required>
-                <input className="input" type="tel" placeholder="+94 7X XXX XXXX" value={form.phone} onChange={set('phone')} />
+              <Field label={t('register.fields.phone')} required>
+                <input className="input" type="tel" inputMode="numeric" pattern="[0-9]{10}" minLength={10} maxLength={10} autoComplete="tel-national" placeholder={t('register.placeholders.phone')} value={form.phone} onChange={setPhone} />
               </Field>
             </>
           )}
@@ -146,31 +166,43 @@ export default function RegisterPage() {
           {/* Step 1 — Address */}
           {step === 1 && (
             <>
-              <Field label="Full Address" required>
-                <textarea className="input" rows={3} placeholder="No. 12, Main Street, Colombo 10" value={form.address} onChange={set('address')} style={{ resize: 'none' }} />
+              <Field label={t('register.fields.address')} required>
+                <textarea className="input" rows={3} placeholder={t('register.placeholders.address')} value={form.address} onChange={set('address')} style={{ resize: 'none' }} />
               </Field>
-              <Field label="Province" required>
-                <select className="select" value={form.divisionId} onChange={set('divisionId')}>
-                  <option value="">Select Province</option>
-                  <option value="western">Western Province</option>
-                  <option value="central">Central Province</option>
-                  <option value="southern">Southern Province</option>
-                  <option value="northern">Northern Province</option>
-                  <option value="eastern">Eastern Province</option>
-                  <option value="nwp">North Western Province</option>
-                  <option value="ncp">North Central Province</option>
-                  <option value="uva">Uva Province</option>
-                  <option value="sabaragamuwa">Sabaragamuwa Province</option>
+              <Field label={t('register.fields.province')} required>
+                <select className="select" value={form.divisionId} onChange={setProvince}>
+                  <option value="">{t('register.provinces.select')}</option>
+                  <option value="Western">{t('register.provinces.western')}</option>
+                  <option value="Central">{t('register.provinces.central')}</option>
+                  <option value="Southern">{t('register.provinces.southern')}</option>
+                  <option value="Northern">{t('register.provinces.northern')}</option>
+                  <option value="Eastern">{t('register.provinces.eastern')}</option>
+                  <option value="North Western">{t('register.provinces.nwp')}</option>
+                  <option value="North Central">{t('register.provinces.ncp')}</option>
+                  <option value="Uva">{t('register.provinces.uva')}</option>
+                  <option value="Sabaragamuwa">{t('register.provinces.sabaragamuwa')}</option>
                 </select>
               </Field>
-              <Field label="Grama Niladhari Division" required>
-                <select className="select" value={form.gnId} onChange={set('gnId')}>
-                  <option value="">Select GN Division</option>
-                  {gnList.length > 0
-                    ? gnList.map(g => <option key={g._id} value={g._id}>{g.divisionName}</option>)
-                    : <option value="gn-001">Colombo GN Division 001</option>
-                  }
-                </select>
+              <Field label={t('register.fields.gnDivision')} required>
+                <GNDivisionSearch
+                  selectedLabel={gnLabel}
+                  province={form.divisionId}
+                  onSelect={selectGnDivision}
+                  showInitialOptions
+                  hint={form.divisionId ? 'Select a division below, or type its name or code to narrow the list.' : 'Select a province first, then choose your GN division.'}
+                />
+              </Field>
+              <Field label="Assigned GN Officer">
+                <input
+                  className="input"
+                  value={hasAssignedOfficer ? `${selectedOfficer.name} (${selectedOfficer.gnCode})` : selectedDivision ? 'No GN officer assigned yet' : ''}
+                  placeholder="Select a GN division to see its assigned officer"
+                  readOnly
+                  aria-readonly="true"
+                />
+                {selectedDivision && !hasAssignedOfficer && (
+                  <span className="input-hint">No GN officer assigned yet. You can continue registration; officer-dependent services will be available after assignment.</span>
+                )}
               </Field>
             </>
           )}
@@ -178,14 +210,14 @@ export default function RegisterPage() {
           {/* Step 2 — Account Setup */}
           {step === 2 && (
             <>
-              <Field label="Email Address" required>
-                <input className="input" type="email" placeholder="kamal@email.com" value={form.email} onChange={set('email')} />
+              <Field label={t('register.fields.email')} required>
+                <input className="input" type="email" placeholder={t('register.placeholders.email')} value={form.email} onChange={set('email')} />
               </Field>
-              <Field label="Password" required hint="Minimum 8 characters">
-                <input className="input" type="password" placeholder="Create a strong password" value={form.password} onChange={set('password')} />
+              <Field label={t('register.fields.password')} required hint={t('register.passwordHint')}>
+                <input className="input" type="password" placeholder={t('register.placeholders.password')} value={form.password} onChange={set('password')} />
               </Field>
-              <Field label="Confirm Password" required>
-                <input className="input" type="password" placeholder="Repeat your password" value={form.confirmPassword} onChange={set('confirmPassword')} />
+              <Field label={t('register.fields.confirmPassword')} required>
+                <input className="input" type="password" placeholder={t('register.placeholders.confirmPassword')} value={form.confirmPassword} onChange={set('confirmPassword')} />
               </Field>
             </>
           )}
@@ -193,14 +225,16 @@ export default function RegisterPage() {
           {/* Step 3 — Confirm */}
           {step === 3 && (
             <div>
-              <p style={{ color: '#44474e', fontSize: 14, marginBottom: 20 }}>Please review your details before submitting.</p>
+              <p style={{ color: '#44474e', fontSize: 14, marginBottom: 20 }}>{t('register.reviewIntro')}</p>
               {[
-                ['Full Name',    form.fullName],
-                ['NIC Number',  form.nic],
-                ['Phone',       form.phone],
-                ['Email',       form.email],
-                ['Address',     form.address],
-                ['Division',    form.divisionId],
+                [t('register.reviewLabels.fullName'), form.fullName],
+                [t('register.reviewLabels.nic'),       form.nic],
+                [t('register.reviewLabels.phone'),     form.phone],
+                [t('register.reviewLabels.email'),     form.email],
+                [t('register.reviewLabels.address'),   form.address],
+                [t('register.reviewLabels.division'),  form.divisionId],
+                ['GN Division', selectedDivision ? `${selectedDivision.divisionName} (${selectedDivision.divisionCode})` : ''],
+                ['Assigned GN Officer', hasAssignedOfficer ? selectedOfficer.name : 'No GN officer assigned yet'],
               ].map(([k, v]) => (
                 <div key={k} style={styles.reviewRow}>
                   <span style={styles.reviewKey}>{k}</span>
@@ -208,7 +242,7 @@ export default function RegisterPage() {
                 </div>
               ))}
               <div className="alert alert-info" style={{ marginTop: 20, fontSize: 13 }}>
-                📱 An OTP will be sent to <strong>{form.phone}</strong> to verify your mobile number.
+                A verification code will be sent to <strong>{form.email}</strong>.
               </div>
             </div>
           )}
@@ -217,14 +251,14 @@ export default function RegisterPage() {
           <div style={styles.nav}>
             {step > 0 && (
               <button className="btn btn-outline" onClick={() => { setError(''); setStep(s => s - 1); }}>
-                ← Back
+                {t('common.back')}
               </button>
             )}
             <div style={{ flex: 1 }} />
             {step < 3
-              ? <button className="btn btn-primary" onClick={next}>Continue →</button>
+              ? <button className="btn btn-primary" onClick={next}>{t('common.continueArrow')}</button>
               : <button className="btn btn-secondary" disabled={loading} onClick={submit}>
-                  {loading ? <><span className="spinner" /> Submitting…</> : 'SUBMIT & VERIFY →'}
+                  {loading ? <><span className="spinner" /> {t('register.submitting')}</> : t('register.submit')}
                 </button>
             }
           </div>
@@ -233,8 +267,8 @@ export default function RegisterPage() {
 
       {/* Footer */}
       <div style={styles.footer}>
-        <span style={styles.footerCopy}>© 2024 DEMOCRATIC SOCIALIST REPUBLIC OF SRI LANKA</span>
-        <span style={styles.footerCopy}>INFORMATION: 1919</span>
+        <span style={styles.footerCopy}>{t('common.footerCopyright')}</span>
+        <span style={styles.footerCopy}>{t('common.footerInfoLine')}</span>
       </div>
     </div>
   );

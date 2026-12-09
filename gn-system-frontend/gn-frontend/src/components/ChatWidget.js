@@ -1,12 +1,12 @@
 // ── src/components/ChatWidget.js ─────────────────────────────────────────────
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { chatbotAPI } from '../services/api';
 
-const GREETING = "Hi! I'm the GovPortal LK assistant. Ask me about services, document requirements, or the status of your appointments and applications.";
-
 export default function ChatWidget() {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState([{ role: 'assistant', content: GREETING }]);
+  const [messages, setMessages] = useState(() => [{ role: 'assistant', content: t('chat.greeting') }]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -20,7 +20,8 @@ export default function ChatWidget() {
     const text = input.trim();
     if (!text || sending) return;
 
-    const history = messages.filter((m) => m.role === 'user' || m.role === 'assistant');
+    // The welcome bubble is local UI text, not a provider conversation turn.
+    const history = messages.slice(1).filter((m) => m.role === 'user' || m.role === 'assistant');
     const nextMessages = [...messages, { role: 'user', content: text }];
     setMessages(nextMessages);
     setInput('');
@@ -31,7 +32,7 @@ export default function ChatWidget() {
       const { data } = await chatbotAPI.sendMessage(text, history);
       setMessages((prev) => [...prev, { role: 'assistant', content: data.data.reply }]);
     } catch (err) {
-      setError(err.response?.data?.message || 'The assistant is temporarily unavailable. Please try again shortly.');
+      setError(err.response?.data?.message || t('chat.unavailable'));
     } finally {
       setSending(false);
     }
@@ -46,14 +47,14 @@ export default function ChatWidget() {
 
   return (
     <>
-      <button style={s.fab} onClick={() => setOpen((o) => !o)} title="GovPortal Assistant">
+      <button style={s.fab} onClick={() => setOpen((o) => !o)} title={t('chat.widgetTitle')}>
         {open ? '×' : '💬'}
       </button>
 
       {open && (
         <div style={s.panel}>
           <div style={s.header}>
-            <span style={s.headerTitle}>GovPortal Assistant</span>
+            <span style={s.headerTitle}>{t('chat.widgetTitle')}</span>
             <button style={s.closeBtn} onClick={() => setOpen(false)}>×</button>
           </div>
 
@@ -76,14 +77,14 @@ export default function ChatWidget() {
             <textarea
               style={s.textarea}
               rows={1}
-              placeholder="Type your question…"
+              placeholder={t('chat.placeholder')}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onKeyDown}
               disabled={sending}
             />
             <button style={s.sendBtn} onClick={send} disabled={sending || !input.trim()}>
-              Send
+              {t('chat.send')}
             </button>
           </div>
         </div>

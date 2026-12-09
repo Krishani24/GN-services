@@ -10,8 +10,18 @@ const gnSchema = new mongoose.Schema(
     },
     name: { type: String, required: true },
     gnCode: { type: String, required: true, unique: true }, // e.g. "WP/COL/001"
-    divisionId: { type: String, required: true },
-    divisionName: { type: String, required: true },
+    // Legacy values are populated from GNDivision when an admin assigns this
+    // officer; they are optional for officers awaiting an assignment.
+    divisionId: { type: String },
+    divisionName: { type: String },
+    // Optional link into the GNDivision reference table. Kept optional (not
+    // required) so existing officers created before this field existed, and
+    // the legacy divisionId/divisionName above, keep working untouched.
+    gnDivisionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "GNDivision",
+      index: true,
+    },
     phone: { type: String },
     // Feature 1: Availability
     status: {
@@ -54,6 +64,9 @@ const gnSchema = new mongoose.Schema(
         },
       },
     ],
+    // Soft removal keeps historical appointments/documents linked to the
+    // officer while hiding the account from active officer workflows.
+    archivedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

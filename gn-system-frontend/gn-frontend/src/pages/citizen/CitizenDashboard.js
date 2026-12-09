@@ -1,28 +1,34 @@
 // ── src/pages/citizen/CitizenDashboard.js ───────────────────────────────────
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { citizenAPI, documentAPI, appointmentAPI, broadcastAPI } from '../../services/api';
+import { useTranslation } from 'react-i18next';
+import { citizenAPI, documentAPI, appointmentAPI, broadcastAPI, serviceCatalogAPI } from '../../services/api';
 import { getSocket } from '../../services/socket';
 import Sidebar from '../../components/Sidebar';
 import Topbar  from '../../components/Topbar';
 
-const SERVICES = [
-  { key:'residence',   label:'Certificate of Residence',    icon:'🏠', time:'3 working days',   fee:'LKR 250' },
-  { key:'character',   label:'Character Certificate',       icon:'📜', time:'5 working days',   fee:'LKR 300' },
-  { key:'income',      label:'Income Certificate',          icon:'💼', time:'5 working days',   fee:'LKR 200' },
-  { key:'land',        label:'Land Ownership Confirmation', icon:'🗺️',  time:'7 working days',   fee:'LKR 500' },
-  { key:'family',      label:'Family Registration',        icon:'👨‍👩‍👧', time:'10 working days', fee:'LKR 400' },
-  { key:'business',    label:'Business Permit',            icon:'🏪', time:'14 working days',  fee:'LKR 750' },
-];
+const CATEGORY_ICONS = { certificate: '📜', recommendation: '📝', verification: '✅', registration: '📋', permit: '📄' };
+const translated = (service, language, field) => service.translations?.[language]?.[field] || service.translations?.en?.[field] || '';
 
 export default function CitizenDashboard() {
+  const { i18n, t } = useTranslation();
+  const language = i18n.language.split('-')[0];
+  const [services, setServices] = useState([]);
+  const [servicesError, setServicesError] = useState('');
   const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(true);
   const [docs, setDocs] = useState([]);
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
   const [appointments, setAppts] = useState([]);
   const [broadcasts, setBroadcasts] = useState([]);
 
   useEffect(() => {
-    citizenAPI.getProfile().then(r => setProfile(r.data?.data)).catch(()=>{});
+    serviceCatalogAPI.list().then(r => setServices(r.data?.data || [])).catch(() => setServicesError('Unable to load services. Please refresh.'));
+    citizenAPI.getProfile()
+      .then(r => setProfile(r.data?.data || null))
+      .catch(() => setProfile(null))
+      .finally(() => setProfileLoading(false));
     documentAPI.getMyDocuments().then(r => setDocs(r.data?.data || [])).catch(()=>{});
     appointmentAPI.getMyBookings().then(r => setAppts(r.data?.data || [])).catch(()=>{});
     broadcastAPI.getMine().then(r => setBroadcasts(r.data?.data || [])).catch(()=>{});
@@ -47,6 +53,19 @@ export default function CitizenDashboard() {
 
   const pendingDocs  = docs.filter(d => d.status === 'pending').length;
   const activeAppts  = appointments.filter(a => a.status === 'confirmed').length;
+  const deleteApplication = async (document) => {
+    if (!window.confirm(t('applications.deleteConfirm'))) return;
+    setDeletingId(document._id);
+    setDeleteError('');
+    try {
+      await documentAPI.deleteDocument(document._id);
+      setDocs(current => current.filter(item => item._id !== document._id));
+    } catch (error) {
+      setDeleteError(error.response?.data?.message || t('applications.deleteFailed'));
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div className="page-shell">
@@ -71,6 +90,22 @@ export default function CitizenDashboard() {
             </div>
           </div>
 
+          {/* Assigned division — read-only from the citizen profile response. */}
+          <div className="card" style={{ padding: '18px 22px', marginBottom: 28, display: 'flex', alignItems: 'center', gap: 16 }}>
+            <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(254,112,51,0.12)', display: 'grid', placeItems: 'center', fontSize: 20 }}>📍</div>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.12em', color: '#75777f', marginBottom: 3 }}>YOUR GN DIVISION · READ ONLY</div>
+              {profileLoading ? (
+                <div style={{ color: '#75777f' }}>Loading your assigned division…</div>
+              ) : profile?.gnDivisionId ? (
+                <div style={{ color: '#0d2348', fontWeight: 700 }}>
+                  {profile.gnDivisionId.divisionName || 'Division name unavailable'} ({profile.gnDivisionId.divisionCode || '—'})
+                  <span style={{ color: '#75777f', fontWeight: 400 }}> · Officer: {profile.gnId?.name || 'No GN officer assigned'}</span>
+                </div>
+              ) : <div style={{ color: '#75777f' }}>No GN division is currently recorded for your account.</div>}
+            </div>
+          </div>
+
           {/* Stats */}
           <div style={s.statsGrid}>
             {[
@@ -90,15 +125,13 @@ export default function CitizenDashboard() {
           {/* Services Grid */}
           <h2 style={s.sectionTitle}>Available Services</h2>
           <div style={s.servicesGrid}>
-            {SERVICES.map(sv=>(
+            {servicesError && <div className="alert alert-error" role="alert">{servicesError}</div>}
+            {services.map(sv=>(
               <Link key={sv.key} to={`/citizen/apply/${sv.key}`} style={{textDecoration:'none'}}>
                 <div className="card" style={s.serviceCard}>
-                  <div style={s.serviceIcon}>{sv.icon}</div>
-                  <div style={s.serviceLabel}>{sv.label}</div>
-                  <div style={s.serviceMeta}>
-                    <span style={s.serviceTime}>⏱ {sv.time}</span>
-                    <span style={{...s.serviceFee, background:'rgba(254,112,51,0.1)', color:'#a83900', padding:'2px 10px', borderRadius:99, fontSize:12, fontWeight:700}}>{sv.fee}</span>
-                  </div>
+                  <div style={s.serviceIcon}>{CATEGORY_ICONS[sv.category] || '📄'}</div>
+                  <div style={s.serviceLabel}>{translated(sv, language, 'name')}</div>
+                  <div style={{ fontSize:12, color:'#75777f', marginBottom:12 }}>{translated(sv, language, 'gnRole')}</div>
                   <div style={s.serviceArrow}>Apply Now →</div>
                 </div>
               </Link>
@@ -111,12 +144,13 @@ export default function CitizenDashboard() {
               {docs.length > 0 && (
                 <>
                   <h2 style={s.sectionTitle}>Recent Applications</h2>
+                  {deleteError && <div className="alert alert-error" role="alert">{deleteError}</div>}
                   <div className="card" style={{padding:0, overflow:'hidden'}}>
                     <div className="table-wrapper">
                       <table>
                         <thead>
                           <tr>
-                            <th>Reference</th><th>Service</th><th>Submitted</th><th>Status</th>
+                            <th>Reference</th><th>Service</th><th>Submitted</th><th>Status</th><th>{t('applications.actions')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -126,6 +160,10 @@ export default function CitizenDashboard() {
                               <td>{d.documentType}</td>
                               <td style={{color:'#75777f'}}>{new Date(d.createdAt).toLocaleDateString()}</td>
                               <td><span className={`badge badge-${d.status}`}>{d.status}</span></td>
+                              <td>{d.status !== 'approved' && <button type="button" className="btn btn-outline btn-sm"
+                                disabled={deletingId === d._id} onClick={() => deleteApplication(d)}>
+                                {deletingId === d._id ? t('applications.deleting') : t('applications.delete')}
+                              </button>}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -177,6 +215,5 @@ const s = {
   serviceLabel: { fontWeight:700, fontSize:15, color:'#111c2c', marginBottom:10, lineHeight:1.3 },
   serviceMeta: { display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:12 },
   serviceTime: { fontSize:12, color:'#75777f' },
-  serviceFee: {},
   serviceArrow: { fontSize:13, color:'#fe7033', fontWeight:700, letterSpacing:'0.04em' },
 };

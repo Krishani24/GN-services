@@ -7,6 +7,8 @@ const appointmentSchema = new mongoose.Schema(
       ref: "Citizen",
       required: true,
     },
+    documentId: { type: mongoose.Schema.Types.ObjectId, ref: "Document" },
+    meetingRequestId: { type: mongoose.Schema.Types.ObjectId, ref: "MeetingRequest" },
     gnId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "GN",
@@ -15,16 +17,6 @@ const appointmentSchema = new mongoose.Schema(
     documentType: {
       type: String,
       required: true,
-      enum: [
-        "birth_certificate",
-        "character_certificate",
-        "income_certificate",
-        "residence_certificate",
-        "marriage_certificate",
-        "death_certificate",
-        "land_certificate",
-        "other",
-      ],
     },
     appointmentDate: { type: Date, required: true },
     timeSlot: { type: String, required: true }, // e.g. "09:00 - 09:30"
@@ -33,6 +25,12 @@ const appointmentSchema = new mongoose.Schema(
       enum: ["pending", "confirmed", "in_progress", "completed", "cancelled"],
       default: "pending",
     },
+    // Backs the unique partial index below. true while the booking still
+    // holds its slot (pending/confirmed/in_progress); the controller flips
+    // it to false on cancel/reject/complete so the slot frees up for reuse.
+    // A plain boolean (rather than an $in on status) keeps the partial
+    // filter expression portable across MongoDB versions.
+    slotActive: { type: Boolean, default: true },
     // Feature 3: QR Code
     qrCode: { type: String }, // base64 QR image or token
     qrToken: { type: String, unique: true }, // UUID for verification
@@ -73,5 +71,13 @@ const appointmentSchema = new mongoose.Schema(
 appointmentSchema.index({ gnId: 1, appointmentDate: 1, status: 1 });
 // Index for fast queue ordering (who's in queue for a GN on a date, in join order)
 appointmentSchema.index({ gnId: 1, appointmentDate: 1, inQueue: 1, queueEnteredAt: 1 });
+// Prevents double-booking at the database level: only one active booking per
+// officer/date/slot can exist at a time. Scoped to slotActive so a
+// cancelled/completed booking frees the slot for a new one.
+appointmentSchema.index(
+  { gnId: 1, appointmentDate: 1, timeSlot: 1 },
+  { unique: true, partialFilterExpression: { slotActive: true } }
+);
+appointmentSchema.index({ meetingRequestId: 1 }, { unique: true, sparse: true });
 
 module.exports = mongoose.model("Appointment", appointmentSchema);

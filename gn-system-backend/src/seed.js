@@ -4,6 +4,7 @@ require('dotenv').config();
 const User = require('./models/User.model');
 const Citizen = require('./models/Citizen.model');
 const GN = require('./models/GN.model');
+const GNDivision = require('./models/GNDivision.model');
 const Appointment = require('./models/Appointment.model');
 const Document = require('./models/Document.model');
 
@@ -14,9 +15,18 @@ const seed = async () => {
     User.deleteMany({}),
     Citizen.deleteMany({}),
     GN.deleteMany({}),
+    GNDivision.deleteMany({}),
     Appointment.deleteMany({}),
     Document.deleteMany({}),
   ]);
+
+  const division = await GNDivision.create({
+    divisionCode: 'COL-01',
+    divisionName: 'Colombo 01',
+    dsDivision: 'Colombo',
+    district: 'Colombo',
+    province: 'Western',
+  });
 
   const adminUser = await User.create({ email: 'admin@gov.lk', password: 'Admin123!', role: 'admin', isVerified: true });
   const officerUser = await User.create({ email: 'officer@gov.lk', password: 'Officer123!', role: 'gn', isVerified: true });
@@ -28,9 +38,11 @@ const seed = async () => {
     gnCode: 'COL-001',
     divisionId: 'COL-01',
     divisionName: 'Colombo 01',
+    gnDivisionId: division._id,
     phone: '0771234567',
     status: 'available',
   });
+  await GNDivision.findByIdAndUpdate(division._id, { assignedOfficerId: officer._id });
 
   const citizen = await Citizen.create({
     userId: citizenUser._id,
@@ -39,6 +51,7 @@ const seed = async () => {
     phone: '0712345678',
     address: 'No 10, Main Street, Colombo',
     divisionId: 'COL-01',
+    gnDivisionId: division._id,
     gnId: officer._id,
   });
 

@@ -79,6 +79,38 @@
   --shadow-modal:   0px 8px 32px rgba(13, 35, 72, 0.14);
 }
 
+/* ── Dark theme ──────────────────────────────────────────────────────────── */
+/* Keeps the GovPortal LK navy/orange brand colors; only surfaces, text and
+   borders invert so every component built on these variables (cards, inputs,
+   tables, the citizen/officer sidebar+topbar) stays legible in both themes. */
+[data-theme='dark'] {
+  --surface:                    #0d1526;
+  --surface-dim:                #0a101e;
+  --surface-bright:             #16213a;
+  --surface-container-lowest:   #0a101e;
+  --surface-container-low:      #111c30;
+  --surface-container:          #16213a;
+  --surface-container-high:     #1c2a46;
+  --surface-container-highest:  #223252;
+  --surface-variant:            #1c2a46;
+
+  --on-surface:            #eaf0ff;
+  --on-surface-variant:    #aab4c8;
+  --inverse-surface:       #eaf0ff;
+  --inverse-on-surface:    #16213a;
+
+  --outline:               #5a6479;
+  --outline-variant:       #2a3550;
+
+  --background:            #070c18;
+  --on-background:         #eaf0ff;
+
+  --on-primary-container:  #b3c6f4;
+
+  --shadow-card:    0px 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-modal:   0px 8px 32px rgba(0, 0, 0, 0.5);
+}
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 html { font-size: 16px; -webkit-font-smoothing: antialiased; }
@@ -137,6 +169,78 @@ body {
 }
 .input:focus { border-color: var(--primary-container); border-width: 2px; }
 .input::placeholder { color: var(--outline); }
+.gn-division-search-dark .input {
+  background: #10233e;
+  border-color: rgba(255,255,255,0.18);
+  color: #fff;
+  padding: 10px 12px;
+}
+.gn-division-search-dark .input::placeholder { color: #a9bad4; }
+.gn-division-search-dark .input:focus { border-color: #fe7033; box-shadow: 0 0 0 3px rgba(254,112,51,0.16); }
+.gn-division-search-control { position: relative; }
+.gn-division-search-dark .gn-division-search-control .input {
+  display: block; width: 100%; min-height: 47px; box-sizing: border-box;
+  background: #10233e; border: 1px solid #49617f; color: #fff;
+  padding-right: 42px;
+}
+.gn-division-search-clear {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 30px; height: 30px;
+  border: 0; border-radius: 6px; background: transparent;
+  color: #a9bad4; font-size: 22px; cursor: pointer;
+}
+.gn-division-search-clear:hover, .gn-division-search-clear:focus-visible {
+  color: #fff; background: rgba(255,255,255,0.1); outline: none;
+}
+.gn-division-search-option {
+  display: block; width: 100%; padding: 9px 12px; border: 0;
+  border-bottom: 1px solid #f0f3ff; background: transparent;
+  text-align: left; font-family: inherit; cursor: pointer;
+}
+.gn-division-search-option:hover, .gn-division-search-option:focus-visible { background: #eef2ff; outline: none; }
+.gn-division-search-dark .gn-division-search-option { border-bottom-color: #29405f; }
+.gn-division-search-dark .gn-division-search-option:hover,
+.gn-division-search-dark .gn-division-search-option:focus-visible,
+.gn-division-search-dark .gn-division-search-option[aria-selected="true"] { background: #1c3658; }
+.gn-map-finder {
+  padding: 24px 28px 26px;
+  background: linear-gradient(120deg, #102a48 0%, #0d2340 60%, #11243f 100%);
+  border: 1px solid #36516f;
+  border-left: 4px solid #fe7033;
+  border-radius: 14px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12);
+}
+.gn-map-finder-heading {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; margin-bottom: 22px;
+}
+.gn-map-eyebrow { color: #ffae82; font-size: 10px; font-weight: 800; letter-spacing: 0.17em; }
+.gn-map-finder-heading h1 { color: #fff; font-size: 25px; line-height: 1.2; margin: 7px 0 0; }
+.gn-map-finder-heading p { color: #b8c9df; font-size: 13px; line-height: 1.5; margin: 6px 0 0; }
+.gn-map-selected {
+  color: #fff; background: rgba(254,112,51,0.2);
+  border: 1px solid rgba(254,112,51,0.55); border-radius: 999px;
+  padding: 8px 13px; font-size: 12px; white-space: nowrap;
+}
+.gn-map-finder-fields { display: grid; grid-template-columns: minmax(220px, 300px) minmax(280px, 540px); gap: 18px; align-items: start; }
+.gn-map-finder-fields > .gn-map-field-label { min-width: 0; }
+.gn-map-finder-fields select { width: 100%; box-sizing: border-box; }
+.gn-map-field-label {
+  display: flex; flex-direction: column; gap: 6px;
+  color: #c7d3e6; font-size: 12px; font-weight: 700;
+}
+.gn-map-field-caption { color: #e1eaf5; font-size: 11px; letter-spacing: 0.1em; }
+.gn-map-search-field { min-width: 0; }
+.gn-map-search-field > .gn-map-field-label { margin-bottom: 6px; }
+.gn-map-overview-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 22px 0 13px; }
+.gn-map-overview-heading h2 { color: #fff; font-size: 26px; margin: 4px 0 0; }
+.gn-map-overview-count { color: #c7d3e6; font-size: 12px; background: #10233e; border: 1px solid #36516f; padding: 7px 10px; border-radius: 999px; }
+@media (max-width: 700px) {
+  .gn-map-finder { padding: 16px; }
+  .gn-map-finder-heading { flex-direction: column; }
+  .gn-map-finder-fields { grid-template-columns: 1fr; }
+  .gn-map-overview-heading { align-items: start; flex-direction: column; }
+}
 .input-label {
   display: block; font-size: 13px; font-weight: 600;
   color: var(--on-surface-variant); margin-bottom: 6px; letter-spacing: 0.02em;
@@ -167,6 +271,7 @@ body {
 .badge-rejected { background: rgba(186,26,26,0.12);  color: var(--error); }
 .badge-active   { background: rgba(13,35,72,0.1);    color: var(--primary-container); }
 .badge-info     { background: rgba(59,130,246,0.12); color: #1d4ed8; }
+.badge-submitted{ background: rgba(117,119,127,0.14); color: #4b4d54; }
 
 /* Status dot */
 .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -304,6 +409,10 @@ td {
   color: var(--on-surface);
 }
 tr:hover td { background: var(--surface-container-low); }
+
+/* Text selection — explicit so it stays readable on the dark admin theme
+   (default OS/browser selection color can render near-white on white text) */
+::selection { background: var(--secondary-container); color: var(--on-secondary); }
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 6px; height: 6px; }

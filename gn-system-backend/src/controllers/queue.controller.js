@@ -3,6 +3,8 @@
 // keeps the queue feature working reliably in dev, demo, and production
 // without needing a separately-running Redis instance.
 const Appointment = require("../models/Appointment.model");
+const Citizen = require("../models/Citizen.model");
+const GN = require("../models/GN.model");
 const { getAvgServiceMinutes } = require("../utils/waitTime");
 
 // Normalize a date string/Date to the start-of-day boundaries used to scope
@@ -73,6 +75,14 @@ exports.joinQueue = async (req, res) => {
       return res
         .status(404)
         .json({ success: false, message: "Appointment not found" });
+    }
+
+    // Confirm this citizen owns the appointment — without this check any
+    // authenticated citizen could queue (and later be served ahead of/instead
+    // of) another citizen's appointment by guessing its id.
+    const citizen = await Citizen.findOne({ userId: req.user._id });
+    if (!citizen || String(appointment.citizenId._id) !== String(citizen._id)) {
+      return res.status(403).json({ success: false, message: "Not authorized to queue this appointment" });
     }
 
     if (!["pending", "confirmed"].includes(appointment.status)) {
@@ -159,6 +169,15 @@ exports.getQueueStatus = async (req, res) => {
 exports.callNext = async (req, res) => {
   try {
     const { gnId, date } = req.body;
+
+    // Confirm the calling officer actually owns this queue — without this
+    // check any authenticated "gn" could advance/serve another officer's
+    // queue by passing their gnId in the request body.
+    const gn = await GN.findOne({ userId: req.user._id });
+    if (!gn || String(gn._id) !== String(gnId)) {
+      return res.status(403).json({ success: false, message: "Not authorized to manage this queue" });
+    }
+
     const { start, end } = dayBounds(date);
 
     const next = await Appointment.findOne({
@@ -204,6 +223,11 @@ exports.getMyPosition = async (req, res) => {
     const appointment = await Appointment.findById(appointmentId);
     if (!appointment) {
       return res.status(404).json({ success: false, message: "Appointment not found" });
+    }
+
+    const citizen = await Citizen.findOne({ userId: req.user._id });
+    if (!citizen || String(appointment.citizenId) !== String(citizen._id)) {
+      return res.status(403).json({ success: false, message: "Not authorized to view this appointment's queue position" });
     }
 
     if (!appointment.inQueue) {
